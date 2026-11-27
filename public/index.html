@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>WORLD FOOTBALL 27 - MODO PRIME & POWER</title>
+  <meta name="theme-color" content="#00ff87">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- Toast de Notificação (Gamepad) -->
+  <div id="gamepad-toast">🎮 Controle Conectado!</div>
+
+  <!-- Banner de Velocidade do Super Chute (KM/H) -->
+  <div id="shot-speed-banner">⚡ SUPER CHUTE: 126 KM/H!</div>
+
+  <!-- Container da Cena 3D Three.js -->
+  <div id="game-canvas-container"></div>
+
+  <!-- HUD SUPERIOR: Transmissão Oficial de TV -->
+  <header id="top-hud">
+    <div class="scoreboard">
+      <div class="team-badge">
+        <span class="flag" id="team-flag-a">🔴⚫</span>
+        <span id="team-name-a">FLA</span>
+      </div>
+      <div class="score-display">
+        <span id="score-a">0</span>
+        <span class="score-sep">-</span>
+        <span id="score-b">0</span>
+      </div>
+      <div class="team-badge">
+        <span id="team-name-b">RMA</span>
+        <span class="flag" id="team-flag-b">👑⚪</span>
+      </div>
+    </div>
+
+    <div class="match-clock-box">
+      <div class="clock-dot"></div>
+      <span id="match-clock">00:00</span>
+    </div>
+
+    <!-- Botão Seletor de Times (Champions League & Brasileirão) -->
+    <button class="hud-btn teams-btn" title="Escolher Times" onclick="openTeamsModal()">
+      <span>👕</span> TIMES
+    </button>
+
+    <!-- Botão Abrir Pacotes Ultimate Team -->
+    <button class="hud-btn" title="Abrir Pacotes Ultimate" onclick="window.PackManager.openPack('ouro')">
+      🎁
+    </button>
+
+    <!-- Botão Alternar Som -->
+    <button class="hud-btn" id="btn-audio" title="Alternar Som" onclick="toggleAudio()">
+      🔊
+    </button>
+
+    <!-- Botão Ajuda / Comandos -->
+    <button class="hud-btn" title="Comandos e Controles" onclick="toggleHelpModal(true)">
+      ❓
+    </button>
+  </header>
+
+  <!-- HUD INFERIOR ESQUERDO: Card do Jogador Ativo -->
+  <div id="player-card-hud">
+    <div class="player-avatar-mini">⚽</div>
+    <div class="player-info-meta">
+      <div class="player-name-row">
+        <span id="hud-player-name">ARRASCAETA</span>
+        <span id="hud-player-number">#14</span>
+        <span id="hud-player-pos">MEI</span>
+      </div>
+      <div class="stamina-bar" title="Stamina / Vigor Físico">
+        <div id="stamina-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RADAR MINIMAP (Centro Inferior) -->
+  <div id="radar-container">
+    <canvas id="radar-canvas" width="180" height="110"></canvas>
+  </div>
+
+  <!-- BARRA DE FORÇA DO CHUTE -->
+  <div id="shot-power-container">
+    <div id="shot-power-fill"></div>
+  </div>
+
+  <!-- BANNER DE GOL PRIME -->
+  <div id="goal-banner">
+    <div class="goal-title">G O O L ! ! !</div>
+    <div id="goal-scorer">GOL DO FLAMENGO! PEDRO! ⚽🔥</div>
+  </div>
+
+  <!-- CONTROLES TOUCH MOBILE (ANDROID) -->
+  <div id="mobile-controls">
+    <!-- Joystick Virtual Analógico (Esquerda) -->
+    <div id="touch-joystick-zone">
+      <div id="touch-joystick-base"></div>
+      <div id="touch-joystick-thumb"></div>
+    </div>
+
+    <!-- Botão Trocar de Jogador Touch -->
+    <div id="btn-switch">TROCAR</div>
+
+    <!-- Cluster de Botões de Ação FIFA + SUPER CHUTE POWER -->
+    <div id="touch-buttons-cluster">
+      <div class="touch-btn" id="btn-power-shot" title="Super Chute Power">⚡ POWER</div>
+      <div class="touch-btn" id="btn-shoot">CHUTE</div>
+      <div class="touch-btn" id="btn-pass">PASSE</div>
+      <div class="touch-btn" id="btn-sprint">PIQUE</div>
+      <div class="touch-btn" id="btn-tackle">BOTE</div>
+    </div>
+  </div>
+
+  <!-- MODAL DE SELEÇÃO DE TIMES (BRASILEIRÃO & CHAMPIONS LEAGUE) -->
+  <div id="teams-modal" onclick="if(event.target === this) closeTeamsModal()">
+    <div class="teams-content">
+      <div class="teams-header">
+        <div class="teams-title">🏆 SELEÇÃO DE CLUBES PRIME</div>
+        <button class="hud-btn" onclick="closeTeamsModal()">✕</button>
+      </div>
+
+      <div class="league-tabs">
+        <button class="league-tab-btn active" id="tab-brasileirao" onclick="switchLeagueTab('brasileirao')">
+          🇧🇷 Brasileirão Série A
+        </button>
+        <button class="league-tab-btn" id="tab-champions" onclick="switchLeagueTab('champions')">
+          ⭐ UEFA Champions League
+        </button>
+      </div>
+
+      <div class="teams-grid" id="teams-grid-container">
+        <!-- Inserido dinamicamente via JS -->
+      </div>
+
+      <div class="teams-footer">
+        <div class="current-matchup" id="current-matchup-label">
+          PARTIDA: <strong>Flamengo (CASA)</strong> vs <strong>Real Madrid (FORA)</strong>
+        </div>
+        <button class="btn-collect" onclick="confirmTeamsMatch()">INICIAR CONFRONTO ⚽</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ABERTURA DE PACOTES ULTIMATE TEAM -->
+  <div id="pack-opening-modal">
+    <div class="pack-box" id="pack-box-3d">
+      <div style="font-size: 3rem; margin-bottom: 10px;">✨⚽✨</div>
+      <div>PACOTE OURO RARO</div>
+      <div style="font-size: 0.85rem; color: #78350f; margin-top: 8px;">ABRINDO...</div>
+    </div>
+
+    <div class="card-reveal-container" id="card-reveal-container">
+      <div id="opened-player-card"></div>
+      <button class="btn-collect" onclick="window.PackManager.closeModal()">ADICIONAR AO MEU CLUBE 🏆</button>
+    </div>
+  </div>
+
+  <!-- MODAL DE AJUDA & CONTROLES -->
+  <div id="help-modal" onclick="if(event.target === this) toggleHelpModal(false)">
+    <div class="help-content">
+      <div class="help-title">🎮 COMANDOS PRIME & POWER</div>
+      <table class="controls-table">
+        <tr>
+          <td><span class="kbd prime">E</span> ou <span class="kbd prime">C</span></td>
+          <td><strong>⚡ SUPER CHUTE (POWER SHOT)</strong> (Bomba com rastro de fogo e tremor!)</td>
+        </tr>
+        <tr>
+          <td><span class="kbd">W A S D</span> / <span class="kbd">Setas</span></td>
+          <td>Movimentação 360° com condução dinâmica</td>
+        </tr>
+        <tr>
+          <td><span class="kbd">D</span> ou <span class="kbd">Espaço</span></td>
+          <td><strong>Chutar ao Gol</strong> (Segure para barra de força)</td>
+        </tr>
+        <tr>
+          <td><span class="kbd">S</span> ou <span class="kbd">Enter</span></td>
+          <td><strong>Passe Curto</strong> (Toca para o companheiro)</td>
+        </tr>
+        <tr>
+          <td><span class="kbd">W</span></td>
+          <td><strong>Lançamento em Profundidade</strong></td>
+        </tr>
+        <tr>
+          <td><span class="kbd">A</span></td>
+          <td><strong>Carrinho / Desarme Defensivo</strong></td>
+        </tr>
+        <tr>
+          <td><span class="kbd">Shift</span></td>
+          <td><strong>Pique / Arrancada Máxima</strong></td>
+        </tr>
+        <tr>
+          <td><span class="kbd">Q</span></td>
+          <td><strong>Trocar de Jogador</strong></td>
+        </tr>
+      </table>
+
+      <div style="margin-top: 15px; font-size: 0.88rem; color: #94a3b8; line-height: 1.5;">
+        📱 <strong>No Celular Android:</strong> Use o botão <strong>⚡ POWER</strong> para soltar a bomba e o joystick na esquerda.<br>
+        🎮 <strong>No Controle Console:</strong> Pressione <span class="kbd">LB + RB + X</span> para ativar o Super Chute!
+      </div>
+
+      <div style="margin-top: 22px; text-align: right;">
+        <button class="btn-collect" onclick="toggleHelpModal(false)">VOLTAR AO JOGO</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let selectedHome = 'flamengo';
+    let selectedAway = 'realmadrid';
+    let currentLeagueTab = 'brasileirao';
+
+    function toggleAudio() {
+      if (window.AudioManager) {
+        const isMuted = window.AudioManager.toggleMute();
+        document.getElementById('btn-audio').textContent = isMuted ? '🔇' : '🔊';
+      }
+    }
+
+    function toggleHelpModal(show) {
+      document.getElementById('help-modal').style.display = show ? 'flex' : 'none';
+    }
+
+    function openTeamsModal() {
+      renderTeamsGrid();
+      document.getElementById('teams-modal').style.display = 'flex';
+    }
+
+    function closeTeamsModal() {
+      document.getElementById('teams-modal').style.display = 'none';
+    }
+
+    function switchLeagueTab(tab) {
+      currentLeagueTab = tab;
+      document.getElementById('tab-brasileirao').className = tab === 'brasileirao' ? 'league-tab-btn active' : 'league-tab-btn';
+      document.getElementById('tab-champions').className = tab === 'champions' ? 'league-tab-btn active' : 'league-tab-btn';
+      renderTeamsGrid();
+    }
+
+    function renderTeamsGrid() {
+      const container = document.getElementById('teams-grid-container');
+      if (!container || !window.TEAMS_DATABASE) return;
+
+      container.innerHTML = '';
+      const filterLeague = currentLeagueTab === 'brasileirao' ? 'Brasileirão Série A' : 'UEFA Champions League';
+
+      for (const key in TEAMS_DATABASE) {
+        const t = TEAMS_DATABASE[key];
+        if (t.league !== filterLeague) continue;
+
+        const isHome = selectedHome === key;
+        const isAway = selectedAway === key;
+        const cardClass = 'team-card' + (isHome ? ' selected-home' : isAway ? ' selected-away' : '');
+
+        const card = document.createElement('div');
+        card.className = cardClass;
+        card.innerHTML = `
+          <div class="team-card-top">
+            <span class="team-card-flag">${t.flag}</span>
+            <span class="team-card-stars">⭐⭐⭐⭐⭐</span>
+          </div>
+          <div class="team-card-name">${t.name}</div>
+          <div class="team-card-league">${t.league}</div>
+          <div class="team-card-actions">
+            <button class="btn-select-side btn-select-home" onclick="selectSide('${key}', 'home')">
+              ${isHome ? '✓ MANDANTE' : 'MANDANTE'}
+            </button>
+            <button class="btn-select-side btn-select-away" onclick="selectSide('${key}', 'away')">
+              ${isAway ? '✓ VISITANTE' : 'VISITANTE'}
+            </button>
+          </div>
+        `;
+        container.appendChild(card);
+      }
+
+      updateMatchupLabel();
+    }
+
+    function selectSide(key, side) {
+      if (side === 'home') {
+        selectedHome = key;
+        if (selectedAway === key) {
+          selectedAway = key === 'flamengo' ? 'palmeiras' : 'flamengo';
+        }
+      } else {
+        selectedAway = key;
+        if (selectedHome === key) {
+          selectedHome = key === 'realmadrid' ? 'mancity' : 'realmadrid';
+        }
+      }
+      renderTeamsGrid();
+    }
+
+    function updateMatchupLabel() {
+      const label = document.getElementById('current-matchup-label');
+      const homeT = TEAMS_DATABASE[selectedHome];
+      const awayT = TEAMS_DATABASE[selectedAway];
+      if (label && homeT && awayT) {
+        label.innerHTML = `PARTIDA: <strong>${homeT.name} (CASA)</strong> vs <strong>${awayT.name} (FORA)</strong>`;
+      }
+    }
+
+    function confirmTeamsMatch() {
+      closeTeamsModal();
+      if (window.Game && window.Game.match) {
+        window.Game.match.loadTeams(selectedHome, selectedAway);
+      }
+    }
+  </script>
+
+  <!-- Bibliotecas e Motores do Jogo -->
+  <script src="js/libs/three.min.js"></script>
+  <script src="js/engine/teams.js"></script>
+  <script src="js/engine/audio.js"></script>
+  <script src="js/engine/stadium.js"></script>
+  <script src="js/engine/physics.js"></script>
+  <script src="js/engine/player.js"></script>
+  <script src="js/engine/ai.js"></script>
+  <script src="js/engine/controls.js"></script>
+  <script src="js/engine/match.js"></script>
+  <script src="js/engine/cards.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

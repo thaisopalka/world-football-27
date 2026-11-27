@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: world-football-27
+    env: node
+    plan: free
+    region: oregon
+    buildCommand: npm install
+    startCommand: node server.js
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 20

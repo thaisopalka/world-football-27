@@ -1,0 +1,21 @@
+{
+  "name": "world-football-27",
+  "version": "1.0.0",
+  "description": "WORLD FOOTBALL 27 - Jogo Profissional de Futebol 3D para PC e Celular Android",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "football",
+    "soccer",
+    "3d",
+    "fifa",
+    "game",
+    "threejs",
+    "android",
+    "pc"
+  ],
+  "author": "Lucca",
+  "license": "MIT"
+}
