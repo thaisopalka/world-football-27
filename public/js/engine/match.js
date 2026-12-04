@@ -453,6 +453,9 @@
       const spill = this.ball.spillLateral(tackler, carrier, false);
       carrier.stunTimer = 0.65;
       carrier.setShielding(false);
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        try { navigator.vibrate(32); } catch (err) {}
+      }
 
       this.showEventBanner('💥 DIVIDIDA! BOLA SOLTA!', 1.3);
       return {
@@ -927,7 +930,10 @@
         }
       }
 
-      // Dispara fogos/confetes 3D coloridos no estádio!
+      // Dispara fogos/confetes 3D coloridos no estádio + vibração no celular!
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        try { navigator.vibrate([70, 40, 110]); } catch (err) {}
+      }
       if (typeof window !== 'undefined' && window.Game && window.Game.stadium) {
         window.Game.stadium.triggerGoalFireworks(scoringTeam === 0 ? 50 : -50, 0);
       }

@@ -354,26 +354,32 @@
     bindActionButton(id, onStart, onEnd) {
       const el = document.getElementById(id);
       if (!el) return;
+      let activePtrId = null;
 
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         el.blur();
+        activePtrId = e.pointerId;
+        try { el.setPointerCapture(e.pointerId); } catch (err) {}
         el.classList.add('active');
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          try { navigator.vibrate(14); } catch (err) {}
+        }
         if (onStart) onStart();
       });
 
       const release = (e) => {
+        if (activePtrId !== null && e.pointerId !== undefined && e.pointerId !== activePtrId) return;
         e.preventDefault();
+        activePtrId = null;
+        try { if (el.hasPointerCapture && el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId); } catch (err) {}
         el.classList.remove('active');
         if (onEnd) onEnd();
       };
 
       el.addEventListener('pointerup', release);
       el.addEventListener('pointercancel', release);
-      el.addEventListener('pointerleave', (e) => {
-        if (el.classList.contains('active')) release(e);
-      });
     }
 
     update(dt) {

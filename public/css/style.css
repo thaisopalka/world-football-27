@@ -7,6 +7,7 @@
   box-sizing: border-box;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #game-canvas-container, #mobile-controls, #touch-joystick-zone, .touch-btn, .mini-action-btn {
@@ -16,7 +17,9 @@
 body, html {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background-color: #030712;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   color: #ffffff;
@@ -1424,6 +1427,14 @@ body, html {
   box-shadow: 0 8px 25px rgba(0, 255, 136, 0.35);
 }
 
+.start-android-bar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 #desktop-controls-hint {
   position: absolute;
   bottom: 10px;
@@ -1440,7 +1451,7 @@ body, html {
   pointer-events: none;
 }
 
-@media (max-width: 900px) {
+@media (hover: none), (pointer: coarse), (max-width: 900px) {
   #desktop-controls-hint {
     display: none;
   }
@@ -1658,4 +1669,107 @@ body, html {
   .pos-extra-1 { left: 0px; }
   .pos-extra-2 { left: 74px; }
   .pos-extra-3 { left: 148px; }
+}
+
+/* ===============================
+   ANDROID LANDSCAPE (CELULAR DEITADO <= 520px ALTURA)
+   =============================== */
+@media (max-height: 520px) and (orientation: landscape) {
+  #top-hud {
+    top: max(4px, env(safe-area-inset-top));
+    padding: 3px 10px;
+    gap: 5px;
+    border-radius: 14px;
+    max-width: calc(100vw - 16px);
+  }
+  .brand-pill { display: none; }
+  .team-badge { font-size: 0.72rem; gap: 3px; }
+  .flag { font-size: 0.95rem; }
+  .score-display { padding: 1px 8px; font-size: 1.25rem; border-radius: 8px; }
+  .match-clock-box { padding: 2px 6px; font-size: 0.7rem; }
+  #match-clock { font-size: 0.98rem; }
+  .cards-hud-pill { font-size: 0.68rem; padding: 2px 7px; }
+  .hud-btn { width: 26px; height: 26px; font-size: 0.72rem; }
+  .hud-btn.teams-btn, .hud-btn.subs-btn { height: 24px; padding: 0 7px; font-size: 0.62rem; border-radius: 10px; }
+
+  #radar-container {
+    top: 48px;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: auto;
+    left: auto;
+    transform: scale(0.55);
+    transform-origin: top right;
+    opacity: 0.85;
+    pointer-events: none;
+  }
+  #player-card-hud {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    left: max(10px, env(safe-area-inset-left));
+    transform: scale(0.75);
+    transform-origin: bottom left;
+    min-width: 150px;
+    padding: 5px 9px;
+  }
+  #joystick-fixed-pad {
+    bottom: 54px;
+    left: max(16px, env(safe-area-inset-left));
+    width: 96px;
+    height: 96px;
+  }
+  .joy-center-knob { width: 38px; height: 38px; font-size: 1rem; }
+  .quick-switch-btn {
+    left: max(30px, calc(14px + env(safe-area-inset-left)));
+    bottom: 158px;
+    width: 68px;
+    height: 32px;
+    font-size: 0.6rem;
+  }
+  #touch-buttons-cluster {
+    transform: none;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    right: max(10px, env(safe-area-inset-right));
+    width: 215px;
+    height: 205px;
+  }
+  .touch-btn { width: 50px; height: 50px; font-size: 0.54rem; }
+  #btn-power-shot { width: 48px; height: 48px; font-size: 0.54rem; }
+  .slot-top { top: 6px; left: 82px; }
+  .slot-top-left { top: 12px; left: 16px; }
+  .slot-upper-right { top: 16px; right: 12px; }
+  .slot-left { top: 76px; left: 10px; }
+  .slot-right { top: 76px; right: 6px; }
+  .slot-bottom { bottom: 8px; left: 82px; }
+  .slot-lower-left { bottom: 14px; left: 16px; }
+  .mode-badge { top: -50px; right: 4px; font-size: 0.6rem; padding: 2px 8px; }
+  .mini-action-btn { width: 66px; padding: 4px 3px; font-size: 0.54rem; top: -28px; bottom: auto; }
+  .pos-extra-1 { left: 0px; }
+  .pos-extra-2 { left: 74px; }
+  .pos-extra-3 { left: 148px; }
+
+  #start-screen { padding: 6px; }
+  .start-card { padding: 8px 14px; gap: 5px; max-width: 780px; max-height: 95dvh; border-radius: 14px; }
+  .start-badge { display: none; }
+  .start-title { font-size: 1.55rem; }
+  .start-subtitle { display: none; }
+  .start-profile-row { padding: 4px 10px; }
+  .start-profile-row input { padding: 4px 8px; }
+  .start-menu-grid { grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .start-menu-btn { padding: 6px 10px; gap: 2px; border-radius: 12px; }
+  .smb-icon { font-size: 0.95rem; }
+  .smb-title { font-size: 0.76rem; }
+  .smb-desc { font-size: 0.64rem; line-height: 1.15; }
+  .btn-quick-kickoff { padding: 7px 10px; font-size: 0.76rem; border-radius: 12px; }
+
+  .hub-content { width: 98%; max-height: 95dvh; border-radius: 14px; }
+  .hub-header { padding: 5px 12px; }
+  .hub-header .teams-title { font-size: 0.86rem; }
+  .hub-tabs-bar { flex-wrap: nowrap; overflow-x: auto; touch-action: pan-x; padding: 4px 10px; gap: 6px; }
+  .hub-tab-btn { padding: 4px 10px; font-size: 0.72rem; }
+  .league-section-label { display: none; }
+  .league-pills-bar { flex-wrap: nowrap; overflow-x: auto; touch-action: pan-x; padding: 4px 10px; gap: 6px; }
+  .league-pill { padding: 4px 9px; font-size: 0.7rem; }
+  .teams-grid { min-height: 0; flex: 1 1 0%; overflow-y: auto; padding: 8px 10px; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
+  .hub-action-footer { padding: 6px 12px; gap: 6px; flex-wrap: nowrap; flex-direction: row; align-items: center; }
+  .hub-action-footer .current-matchup { font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hub-action-footer button { padding: 7px 10px; font-size: 0.72rem; white-space: nowrap; }
 }

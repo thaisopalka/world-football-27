@@ -32,7 +32,8 @@ class GameApp {
     this.scene.fog = new THREE.FogExp2(0x0c1a3e, 0.0035);
 
     const aspect = window.innerWidth / window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(44, aspect, 0.5, 320);
+    const initFov = this.getResponsiveFov(aspect);
+    this.camera = new THREE.PerspectiveCamera(initFov, aspect, 0.5, 320);
     this.camera.position.set(0, 18.5, 32);
     this.camera.lookAt(0, 0, 0);
 
@@ -154,10 +155,21 @@ class GameApp {
     this.match.showEventBanner(labels[this.cameraMode], 1.6);
   }
 
+  getResponsiveFov(aspect) {
+    // Em celulares Android na vertical (portrait), amplia o FOV para enxergar bem a largura do campo
+    if (aspect < 0.85) return Math.min(68, 44 / Math.max(0.65, aspect * 1.15));
+    // Em celulares Android deitados (landscape ultra-wide)
+    if (aspect > 1.75 && typeof window !== 'undefined' && window.innerHeight < 540) return 46;
+    return 44;
+  }
+
   onResize() {
     if (!this.camera || !this.renderer) return;
-    this.camera.aspect = window.innerWidth / window.innerHeight;
+    const aspect = window.innerWidth / window.innerHeight;
+    this.camera.aspect = aspect;
+    this.camera.fov = this.getResponsiveFov(aspect);
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
   }
 
@@ -465,10 +477,14 @@ class GameApp {
     this.powerShotCamZoom += (targetZoom - this.powerShotCamZoom) * (dt * 8.0);
 
     // Câmera no lado +Z olhando para 0: esquerda = -X (seu gol), direita = +X (gol adversário), cima = -Z, baixo = +Z
-    let baseZ = 32.0;
-    let baseY = 18.5;
-    if (this.cameraMode === 1) { baseZ = 27.5; baseY = 15.0; }
-    else if (this.cameraMode === 2) { baseZ = 21.5; baseY = 11.2; }
+    const isPortraitMobile = typeof window !== 'undefined' && (window.innerWidth / Math.max(1, window.innerHeight)) < 0.85;
+    const isLandscapeMobile = typeof window !== 'undefined' && window.innerHeight < 540 && window.innerWidth > window.innerHeight;
+    const distScale = isPortraitMobile ? 1.12 : (isLandscapeMobile ? 1.06 : 1.0);
+
+    let baseZ = 32.0 * distScale;
+    let baseY = 18.5 * distScale;
+    if (this.cameraMode === 1) { baseZ = 27.5 * distScale; baseY = 15.0 * distScale; }
+    else if (this.cameraMode === 2) { baseZ = 21.5 * distScale; baseY = 11.2 * distScale; }
 
     const camX = this.cameraTarget.x * 0.90;
     const camZ = (baseZ - this.powerShotCamZoom) + Math.abs(ballPos.z) * 0.16;

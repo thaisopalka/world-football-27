@@ -2,11 +2,13 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Soccer Stars 2027 - Modo Power & Online</title>
   <meta name="theme-color" content="#00ff87">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/png" href="assets/icon-192.png">
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -202,6 +204,11 @@
       <button type="button" class="btn-quick-kickoff" onclick="startQuickMatch(false)">
         ⚡ JOGO RÁPIDO AGORA (FLAMENGO x REAL MADRID)
       </button>
+
+      <div class="start-android-bar">
+        <button type="button" class="league-pill" onclick="toggleFullscreenAndroid()">⛶ TELA CHEIA (ANDROID)</button>
+        <button type="button" id="btn-install-pwa" class="league-pill" style="display:none; background:#00ff88; color:#022c22; border-color:#00ff88;" onclick="installAndroidPWA()">📲 INSTALAR APP</button>
+      </div>
     </div>
   </div>
 
@@ -278,6 +285,7 @@
         <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="togglePauseGame(); openHubModal('leagues');">🏆 ESCOLHER CAMPEONATO / 2P</button>
         <button class="btn-collect" style="background: linear-gradient(135deg, #8b5cf6, #6d28d9);" onclick="document.getElementById('pause-modal').style.display='none'; openSubsModal();">🔄 FAZER SUBSTITUIÇÃO</button>
         <button class="btn-collect" style="background: linear-gradient(135deg, #f59e0b, #d97706);" onclick="togglePauseGame(); window.Game.match.resetKickoff();">🔁 REINICIAR PARTIDA</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #0ea5e9, #0369a1);" onclick="toggleFullscreenAndroid()">⛶ TELA CHEIA (ANDROID)</button>
         <button class="btn-collect" style="background: #334155;" onclick="goToHomeScreen()">🏠 MENU INICIAL</button>
       </div>
     </div>
@@ -352,6 +360,36 @@
       if (window.Game && window.Game.match && !window.Game.match.penaltyMode && !window.Game.match.isMatchOver) {
         window.Game.match.isPaused = !!show;
       }
+    }
+    async function toggleFullscreenAndroid() {
+      try {
+        const docEl = document.documentElement;
+        if (!document.fullscreenElement && docEl.requestFullscreen) {
+          await docEl.requestFullscreen({ navigationUI: 'hide' }).catch(() => docEl.requestFullscreen());
+        } else if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+      } catch (e) {}
+    }
+    let deferredInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('btn-install-pwa');
+      if (btn) btn.style.display = 'inline-block';
+    });
+    async function installAndroidPWA() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice.catch(() => {});
+      deferredInstallPrompt = null;
+      const btn = document.getElementById('btn-install-pwa');
+      if (btn) btn.style.display = 'none';
+    }
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
     }
   </script>
 

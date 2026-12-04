@@ -1,21 +1,26 @@
 {
+  "id": "/",
   "name": "Soccer Stars 2027",
   "short_name": "SoccerStars27",
-  "start_url": "./index.html",
+  "description": "Futebol 3D para jogar sozinho ou em 2 celulares Android no Wi-Fi!",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "orientation": "landscape",
+  "orientation": "any",
   "background_color": "#0c1a3e",
   "theme_color": "#00ff87",
   "icons": [
     {
       "src": "assets/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
       "src": "assets/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
