@@ -134,65 +134,88 @@
     initMesh() {
       this.group = new THREE_REF.Group();
 
-      const skinMat = new THREE_REF.MeshStandardMaterial({ color: 0xa1623e, roughness: 0.55 });
-      const hairMat = new THREE_REF.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+      // Variação natural de tom de pele e cabelo por jogador para evitar clones idênticos
+      const nameHash = (this.name || 'A').split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
+      const skinPalette = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0x6f4325];
+      const hairPalette = [0x18181b, 0x27272a, 0x451a03, 0x713f12, 0xd97706];
+      const skinMat = new THREE_REF.MeshStandardMaterial({ color: skinPalette[nameHash % skinPalette.length], roughness: 0.5 });
+      const hairMat = new THREE_REF.MeshStandardMaterial({ color: hairPalette[(nameHash * 3) % hairPalette.length], roughness: 0.78 });
 
       const jerseyTex = this.createJerseyTexture();
-      const jerseyMat = new THREE_REF.MeshStandardMaterial({ map: jerseyTex, roughness: 0.58 });
+      const jerseyMat = new THREE_REF.MeshStandardMaterial({ map: jerseyTex, roughness: 0.52, metalness: 0.05 });
 
       const shortsColor = this.isGoalkeeper ? 0x064e3b : (this.teamData?.colors?.shortsColor || 0xffffff);
-      const shortsMat = new THREE_REF.MeshStandardMaterial({ color: shortsColor, roughness: 0.65 });
+      const shortsMat = new THREE_REF.MeshStandardMaterial({ color: shortsColor, roughness: 0.6 });
 
       const socksColor = this.isGoalkeeper ? 0x10b981 : (this.teamData?.colors?.socks || 0xffffff);
-      const socksMat = new THREE_REF.MeshStandardMaterial({ color: socksColor, roughness: 0.65 });
+      const socksMat = new THREE_REF.MeshStandardMaterial({ color: socksColor, roughness: 0.6 });
 
       const bootsMat = new THREE_REF.MeshStandardMaterial({
-        color: this.isStar ? 0xfacc15 : 0x00ff88,
-        roughness: 0.25,
+        color: this.isStar ? 0xfacc15 : (this.teamId === 0 ? 0x00ff88 : 0x38bdf8),
+        roughness: 0.22,
         metalness: 0.35
       });
 
-      const gloveMat = new THREE_REF.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });
+      const gloveMat = new THREE_REF.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.3 });
 
-      const hipsGeo = new THREE_REF.BoxGeometry(0.55, 0.28, 0.32);
+      // Sombra de contato suave sob os pés (dá profundidade pro em qualquer celular)
+      const shadowDisc = new THREE_REF.Mesh(
+        new THREE_REF.CircleGeometry(0.46, 16),
+        new THREE_REF.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.42 })
+      );
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.y = 0.03;
+      this.group.add(shadowDisc);
+
+      const hipsGeo = new THREE_REF.CylinderGeometry(0.24, 0.25, 0.26, 12);
       this.hips = new THREE_REF.Mesh(hipsGeo, shortsMat);
       this.hips.position.y = 1.05;
       this.hips.castShadow = true;
       this.group.add(this.hips);
 
-      const torsoGeo = new THREE_REF.BoxGeometry(0.62, 0.65, 0.36);
+      // Tronco atlético arredondado (peitoral mais largo que a cintura)
+      const torsoGeo = new THREE_REF.CylinderGeometry(0.29, 0.23, 0.66, 12);
       this.torso = new THREE_REF.Mesh(torsoGeo, jerseyMat);
       this.torso.position.y = 0.45;
       this.torso.castShadow = true;
       this.hips.add(this.torso);
 
-      const headGeo = new THREE_REF.SphereGeometry(0.2, 16, 16);
+      // Pescoço + Cabeça com feições estilizadas
+      const neck = new THREE_REF.Mesh(new THREE_REF.CylinderGeometry(0.08, 0.09, 0.14, 10), skinMat);
+      neck.position.y = 0.36;
+      this.torso.add(neck);
+
+      const headGeo = new THREE_REF.SphereGeometry(0.21, 18, 18);
       this.head = new THREE_REF.Mesh(headGeo, skinMat);
-      this.head.position.y = 0.52;
+      this.head.position.y = 0.54;
       this.head.castShadow = true;
       this.torso.add(this.head);
 
-      const hairGeo = new THREE_REF.SphereGeometry(0.21, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2.2);
+      const hairGeo = new THREE_REF.SphereGeometry(0.22, 16, 16, 0, Math.PI * 2, 0, Math.PI / 2.0);
       const hair = new THREE_REF.Mesh(hairGeo, hairMat);
-      hair.position.y = 0.04;
+      hair.position.y = 0.03;
       this.head.add(hair);
 
       this.arms = [];
       [-1, 1].forEach(side => {
         const armGroup = new THREE_REF.Group();
-        armGroup.position.set(side * 0.40, 0.25, 0);
+        armGroup.position.set(side * 0.34, 0.26, 0);
 
-        const sleeve = new THREE_REF.Mesh(new THREE_REF.BoxGeometry(0.18, 0.22, 0.18), jerseyMat);
+        const shoulder = new THREE_REF.Mesh(new THREE_REF.SphereGeometry(0.11, 10, 10), jerseyMat);
+        armGroup.add(shoulder);
+
+        const sleeve = new THREE_REF.Mesh(new THREE_REF.CylinderGeometry(0.09, 0.08, 0.22, 10), jerseyMat);
         sleeve.position.y = -0.11;
         armGroup.add(sleeve);
 
-        const arm = new THREE_REF.Mesh(new THREE_REF.BoxGeometry(0.14, 0.42, 0.14), skinMat);
+        const arm = new THREE_REF.Mesh(new THREE_REF.CylinderGeometry(0.068, 0.058, 0.42, 10), skinMat);
         arm.position.y = -0.36;
         arm.castShadow = true;
         armGroup.add(arm);
 
         if (this.isGoalkeeper) {
-          const glove = new THREE_REF.Mesh(new THREE_REF.BoxGeometry(0.18, 0.18, 0.18), gloveMat);
+          const glove = new THREE_REF.Mesh(new THREE_REF.SphereGeometry(0.11, 10, 10), gloveMat);
+          glove.scale.set(1.0, 1.25, 0.75);
           glove.position.y = -0.58;
           armGroup.add(glove);
         }
@@ -204,18 +227,22 @@
       this.legs = [];
       [-1, 1].forEach(side => {
         const legGroup = new THREE_REF.Group();
-        legGroup.position.set(side * 0.18, -0.14, 0);
+        legGroup.position.set(side * 0.16, -0.14, 0);
 
-        const thigh = new THREE_REF.Mesh(new THREE_REF.BoxGeometry(0.24, 0.44, 0.24), shortsMat);
+        const thigh = new THREE_REF.Mesh(new THREE_REF.CylinderGeometry(0.125, 0.105, 0.44, 10), shortsMat);
         thigh.position.y = -0.22;
         legGroup.add(thigh);
 
-        const shin = new THREE_REF.Mesh(new THREE_REF.BoxGeometry(0.20, 0.46, 0.20), socksMat);
-        shin.position.y = -0.65;
+        const knee = new THREE_REF.Mesh(new THREE_REF.SphereGeometry(0.095, 8, 8), skinMat);
+        knee.position.y = -0.44;
+        legGroup.add(knee);
+
+        const shin = new THREE_REF.Mesh(new THREE_REF.CylinderGeometry(0.095, 0.078, 0.44, 10), socksMat);
+        shin.position.y = -0.66;
         shin.castShadow = true;
         legGroup.add(shin);
 
-        const boot = new THREE_REF.Mesh(new THREE_REF.BoxGeometry(0.22, 0.14, 0.38), bootsMat);
+        const boot = new THREE_REF.Mesh(new THREE_REF.BoxGeometry(0.18, 0.13, 0.36), bootsMat);
         boot.position.set(0, -0.92, 0.08);
         boot.castShadow = true;
         legGroup.add(boot);
@@ -224,12 +251,12 @@
         this.legs.push(legGroup);
       });
 
-      const ringGeo = new THREE_REF.RingGeometry(0.65, 0.85, 24);
+      const ringGeo = new THREE_REF.RingGeometry(0.62, 0.86, 28);
       const ringMat = new THREE_REF.MeshBasicMaterial({
         color: 0x38bdf8,
         side: THREE_REF.DoubleSide,
         transparent: true,
-        opacity: 0.7
+        opacity: 0.78
       });
       this.shieldRing = new THREE_REF.Mesh(ringGeo, ringMat);
       this.shieldRing.rotation.x = -Math.PI / 2;
@@ -388,6 +415,13 @@
         if (this.saveType === 'feet') {
           this.legs[0].rotation.x = -0.85;
           this.legs[1].rotation.x = 0.2;
+        } else if (this.saveType === 'catch') {
+          // Braços fechados encaixando a bola firme junto ao peito
+          this.torso.rotation.x = 0.18;
+          this.arms[0].rotation.x = -1.25;
+          this.arms[1].rotation.x = -1.25;
+          this.arms[0].rotation.z = -0.45;
+          this.arms[1].rotation.z = 0.45;
         } else {
           this.arms[0].rotation.x = -1.5;
           this.arms[1].rotation.x = -1.5;

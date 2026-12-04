@@ -233,6 +233,22 @@ class GameApp {
       return;
     }
 
+    // Modo Cobrança de Falta (Bater Falta): analógico/teclado ajusta a mira e Chute/Passe cobra!
+    if (this.match.freeKickMode && this.match.freeKickState && this.match.freeKickState.teamId === 0) {
+      const aimDelta = (this.input.moveDir.y || 0) * dt * 1.4;
+      if (Math.abs(aimDelta) > 0.001) this.match.adjustFreeKickAim(aimDelta);
+      if (this.input.consumePowerShot() > 0) this.match.executeFreeKick('power');
+      else if (this.input.consumeShot() > 0 || this.input.consumeFinesse()) this.match.executeFreeKick('curve');
+      else if (this.input.consumePass() || this.input.consumeThrough()) this.match.executeFreeKick('pass');
+
+      this.match.teamA.forEach(pl => pl.update(dt));
+      this.match.teamB.forEach(pl => pl.update(dt));
+      this.match.update(dt);
+      this.stadium.update(dt, false);
+      this.updateCamera(dt);
+      return;
+    }
+
     // Modo 1P ou Host (Player 1 autoritativo)
     const matchMode = this.match.getMatchMode(0);
     this.input.setContextMode(matchMode);
@@ -342,6 +358,11 @@ class GameApp {
       } else {
         p.velocity.x = mX * speed;
         p.velocity.z = mY * speed;
+        if (p.isDribbling && p.dribbleTimer > 0.15) {
+          const right = new THREE.Vector3(-Math.sin(p.heading), 0, Math.cos(p.heading));
+          p.velocity.x += right.x * (p.dribbleSide || 1) * 3.8;
+          p.velocity.z += right.z * (p.dribbleSide || 1) * 3.8;
+        }
         p.isSprinting = canSprint;
       }
     }

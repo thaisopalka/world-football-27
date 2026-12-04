@@ -564,6 +564,12 @@ body, html {
   box-shadow: 0 0 22px rgba(255, 255, 255, 0.9);
 }
 
+.touch-btn.sprint-locked {
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.95), 0 0 8px #00ff88;
+  border-color: #fef08a !important;
+  outline: 2px solid #00ff88;
+}
+
 /* Posições consistentes sobre o campo (Ataque e Defesa compartilham exatamente os mesmos slots) */
 .slot-top { top: 8px; left: 106px; }
 .slot-top-left { top: 6px; left: 26px; }
@@ -1480,8 +1486,16 @@ body, html {
     font-size: 1.1rem;
   }
   .btn-quick-kickoff {
-    padding: 10px 12px;
-    font-size: 0.82rem;
+    padding: 9px 10px;
+    font-size: 0.78rem;
+  }
+  .start-android-bar {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .start-android-bar .league-pill {
+    padding: 5px 8px;
+    font-size: 0.68rem;
   }
   .hub-content {
     width: 98%;
@@ -1772,4 +1786,63 @@ body, html {
   .hub-action-footer { padding: 6px 12px; gap: 6px; flex-wrap: nowrap; flex-direction: row; align-items: center; }
   .hub-action-footer .current-matchup { font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hub-action-footer button { padding: 7px 10px; font-size: 0.72rem; white-space: nowrap; }
+}
+
+/* ===============================
+   OVERLAY INTERATIVO DE BATER FALTA
+   =============================== */
+#freekick-overlay {
+  position: fixed;
+  top: 94px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  background: rgba(8, 14, 26, 0.92);
+  backdrop-filter: blur(12px);
+  border: 2px solid #00ff88;
+  border-radius: 18px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.75);
+  max-width: 94vw;
+}
+.fk-title {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #fef08a;
+  letter-spacing: 0.4px;
+  text-align: center;
+}
+.fk-buttons-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.fk-btn {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 12px;
+  padding: 8px 11px;
+  color: #fff;
+  font-weight: 900;
+  font-size: 0.72rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+.fk-btn.aim { background: #334155; }
+.fk-btn.curve { background: linear-gradient(135deg, #ec4899, #be185d); border-color: #fbcfe8; }
+.fk-btn.power { background: linear-gradient(135deg, #f59e0b, #dc2626); border-color: #fef08a; }
+.fk-btn.pass { background: linear-gradient(135deg, #10b981, #047857); border-color: #6ee7b7; }
+
+@media (max-height: 520px) and (orientation: landscape) {
+  #freekick-overlay {
+    top: 48px;
+    padding: 6px 10px;
+    gap: 4px;
+  }
+  .fk-title { font-size: 0.68rem; }
+  .fk-btn { padding: 5px 8px; font-size: 0.66rem; }
 }

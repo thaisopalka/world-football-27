@@ -10,6 +10,9 @@
       this.moveDir = new THREE_REF.Vector2(0, 0);
       this.isSprinting = false;
       this.sprintHeldButton = false;
+      this.sprintToggle = false;
+      this.joystickAutoSprint = false;
+      this._sprintDownAt = 0;
 
       // Chute Normal & Colocado
       this.isChargingShot = false;
@@ -110,11 +113,11 @@
           return;
         }
 
-        if (e.code === 'Space') {
+        if (e.code === 'Space' || e.code === 'KeyZ') {
           if (this.contextMode === 'attack') {
             if (!this.isChargingShot && !this.isChargingPowerShot) {
               this.isChargingShot = true;
-              this.shotPower = 0.18;
+              this.shotPower = 0.22;
             }
           } else {
             this.divididaRequested = true;
@@ -155,7 +158,7 @@
             this.isChargingPowerShot = false;
           }
         }
-        if (e.code === 'Space') {
+        if (e.code === 'Space' || e.code === 'KeyZ') {
           if (this.isChargingShot) {
             this.shotReleased = true;
             this.isChargingShot = false;
@@ -201,8 +204,11 @@
         if (dist > 4) {
           this.moveDir.x = Math.cos(angle) * (clampedDist / maxR);
           this.moveDir.y = Math.sin(angle) * (clampedDist / maxR);
+          // Empurrar o analógico até a borda externa (>= 78%) ativa corrida automática para facilitar Correr + Chutar/Passar!
+          this.joystickAutoSprint = (clampedDist / maxR) >= 0.78;
         } else {
           this.moveDir.set(0, 0);
+          this.joystickAutoSprint = false;
         }
       };
 
@@ -245,6 +251,7 @@
         this.joystick.active = false;
         this.joystick.pointerId = null;
         this.joystick.touchId = null;
+        this.joystickAutoSprint = false;
         this.moveDir.set(0, 0);
         if (joyBase) joyBase.style.display = 'none';
         if (joyThumb) joyThumb.style.display = 'none';
@@ -328,8 +335,19 @@
         () => { this.isProtecting = false; }
       );
       this.bindActionButton('btn-sprint',
-        () => { this.sprintHeldButton = true; },
-        () => { this.sprintHeldButton = false; }
+        () => {
+          this.sprintHeldButton = true;
+          this._sprintDownAt = performance.now();
+        },
+        () => {
+          this.sprintHeldButton = false;
+          // Toque rápido (< 260ms) fixa/desfixa Turbo para permitir Correr + Chutar com 1 polegar; segurar funciona normal!
+          if (performance.now() - this._sprintDownAt < 260) {
+            this.sprintToggle = !this.sprintToggle;
+          } else {
+            this.sprintToggle = false;
+          }
+        }
       );
 
       // DEFESA
@@ -345,8 +363,18 @@
       );
       this.bindActionButton('btn-switch-def', () => { this.switchRequested = true; });
       this.bindActionButton('btn-sprint-def',
-        () => { this.sprintHeldButton = true; },
-        () => { this.sprintHeldButton = false; }
+        () => {
+          this.sprintHeldButton = true;
+          this._sprintDownAt = performance.now();
+        },
+        () => {
+          this.sprintHeldButton = false;
+          if (performance.now() - this._sprintDownAt < 260) {
+            this.sprintToggle = !this.sprintToggle;
+          } else {
+            this.sprintToggle = false;
+          }
+        }
       );
       this.bindActionButton('btn-switch', () => { this.switchRequested = true; });
     }
@@ -399,7 +427,20 @@
         this.moveDir.set(0, 0);
       }
 
-      this.isSprinting = !!(this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.sprintHeldButton);
+      this.isSprinting = !!(
+        this.keys['ShiftLeft'] ||
+        this.keys['ShiftRight'] ||
+        this.sprintHeldButton ||
+        this.sprintToggle ||
+        this.joystickAutoSprint
+      );
+
+      if (typeof document !== 'undefined') {
+        const sbA = document.getElementById('btn-sprint');
+        const sbD = document.getElementById('btn-sprint-def');
+        if (sbA) sbA.classList.toggle('sprint-locked', this.sprintToggle || this.joystickAutoSprint);
+        if (sbD) sbD.classList.toggle('sprint-locked', this.sprintToggle || this.joystickAutoSprint);
+      }
 
       // Gamepad API
       if (typeof navigator !== 'undefined' && navigator.getGamepads) {

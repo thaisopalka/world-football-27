@@ -46,9 +46,12 @@
         waitingNext: false
       };
 
-      // Abordagem automática da Dividida e trava de saída de bola
+      // Abordagem automática da Dividida, saída de bola e Cobrança de Falta (Bater Falta)
       this.pendingTackleApproach = null;
       this.kickoffGraceTimer = 0;
+      this.freeKickMode = false;
+      this.freeKickState = null;
+      this.freeKickAimGroup = null;
 
       this.homeTeamKey = 'flamengo';
       this.awayTeamKey = 'realmadrid';
@@ -97,6 +100,9 @@
       this.isPlaying = true;
       this.penaltyMode = false;
       this.penaltyState.active = false;
+      this.freeKickMode = false;
+      this.freeKickState = null;
+      this.hideFreeKickUI();
       this.pendingTackleApproach = null;
 
       if (typeof document !== 'undefined') {
@@ -524,13 +530,204 @@
 
       const attackingTeam = victim.teamId;
       const teamArr = attackingTeam === 0 ? this.teamA : this.teamB;
-      const taker = teamArr.find(p => !p.isGoalkeeper && !p.isExpelled) || teamArr[0];
+      const taker = teamArr.find(p => p.isStar && !p.isGoalkeeper && !p.isExpelled)
+        || teamArr.find(p => !p.isGoalkeeper && !p.isExpelled)
+        || teamArr[0];
 
       if (insidePenaltyBox) {
         const penX = defendingGoalX + (fouler.teamId === 0 ? 11.0 : -11.0);
         this.setupSetPiece('⚽ PÊNALTI MARCADO!', attackingTeam, taker, penX, 0, true);
       } else {
-        this.setupSetPiece(isHard ? '⚠️ FALTA GRAVE!' : '⚠️ FALTA MARCADA!', attackingTeam, taker, foulX, foulZ, false);
+        this.startFreeKick(attackingTeam, taker, foulX, foulZ, isHard ? '⚠️ FALTA GRAVE!' : '🎯 FALTA! BATER FALTA!');
+      }
+    }
+
+    hideFreeKickUI() {
+      if (this.freeKickAimGroup) this.freeKickAimGroup.visible = false;
+      if (typeof document !== 'undefined') {
+        const fkBox = document.getElementById('freekick-overlay');
+        if (fkBox) fkBox.style.display = 'none';
+      }
+    }
+
+    updateFreeKickAimMesh() {
+      if (!this.scene || !this.freeKickState || typeof THREE_REF === 'undefined') return;
+      if (!this.freeKickAimGroup) {
+        this.freeKickAimGroup = new THREE_REF.Group();
+        const shaft = new THREE_REF.Mesh(
+          new THREE_REF.PlaneGeometry(0.45, 7.5),
+          new THREE_REF.MeshBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.78, side: THREE_REF.DoubleSide })
+        );
+        shaft.rotation.x = -Math.PI / 2;
+        shaft.rotation.z = Math.PI / 2;
+        shaft.position.set(3.8, 0.06, 0);
+
+        const headShape = new THREE_REF.Shape();
+        headShape.moveTo(0, -0.6);
+        headShape.lineTo(1.2, 0);
+        headShape.lineTo(0, 0.6);
+        headShape.closePath();
+        const tip = new THREE_REF.Mesh(
+          new THREE_REF.ShapeGeometry(headShape),
+          new THREE_REF.MeshBasicMaterial({ color: 0xfacc15, side: THREE_REF.DoubleSide })
+        );
+        tip.rotation.x = -Math.PI / 2;
+        tip.position.set(7.5, 0.07, 0);
+        this.freeKickAimGroup.add(shaft, tip);
+        this.scene.add(this.freeKickAimGroup);
+      }
+
+      const st = this.freeKickState;
+      const goalX = st.teamId === 0 ? 52.5 : -52.5;
+      const targetZ = st.aimOffset * 3.55;
+      const angle = Math.atan2(targetZ - st.z, goalX - st.x);
+      this.freeKickAimGroup.position.set(st.x, 0, st.z);
+      this.freeKickAimGroup.rotation.y = -angle;
+      this.freeKickAimGroup.visible = (st.teamId === 0);
+    }
+
+    startFreeKick(teamId, taker, x, z, bannerText = '🎯 COBRANÇA DE FALTA!') {
+      const fkX = Math.max(-46, Math.min(46, x));
+      const fkZ = Math.max(-30, Math.min(30, z));
+      const goalX = teamId === 0 ? 52.5 : -52.5;
+      const atkDir = teamId === 0 ? 1 : -1;
+
+      this.ball.reset(fkX, fkZ);
+      this.ball.setOwner(null);
+      this.ball.velocity.set(0, 0, 0);
+
+      const chosenTaker = taker && !taker.isExpelled ? taker : ((teamId === 0 ? this.teamA : this.teamB).find(p => !p.isGoalkeeper && !p.isExpelled));
+      if (chosenTaker) {
+        chosenTaker.position.set(fkX - atkDir * 1.4, 0, fkZ);
+        chosenTaker.velocity.set(0, 0, 0);
+        chosenTaker.heading = Math.atan2(0 - fkZ, goalX - fkX);
+        if (teamId === 0) this.selectControlledPlayer(chosenTaker);
+      }
+
+      // Monta a barreira de 3 jogadores a 9.15m na linha entre bola e gol!
+      const opponents = (teamId === 0 ? this.teamB : this.teamA).filter(p => !p.isGoalkeeper && !p.isExpelled);
+      const gk = (teamId === 0 ? this.teamB[0] : this.teamA[0]);
+      const toGoalX = goalX - fkX;
+      const toGoalZ = 0 - fkZ;
+      const distGoal = Math.hypot(toGoalX, toGoalZ) || 1;
+      const dirX = toGoalX / distGoal;
+      const dirZ = toGoalZ / distGoal;
+      const perpX = -dirZ;
+      const perpZ = dirX;
+
+      const wallDist = Math.min(9.15, Math.max(4.5, distGoal - 4.0));
+      const wallPlayers = opponents.slice(0, 3);
+      wallPlayers.forEach((wp, i) => {
+        const offset = (i - 1) * 0.92;
+        wp.position.set(
+          Math.max(-49, Math.min(49, fkX + dirX * wallDist + perpX * offset)),
+          0,
+          Math.max(-32, Math.min(32, fkZ + dirZ * wallDist + perpZ * offset))
+        );
+        wp.velocity.set(0, 0, 0);
+        wp.heading = Math.atan2(-dirZ, -dirX);
+      });
+
+      // Demais defensores afastados da barreira
+      opponents.slice(3).forEach((opp, idx) => {
+        opp.position.set(Math.max(-47, Math.min(47, fkX + atkDir * (11 + idx * 2))), 0, (idx % 2 === 0 ? 1 : -1) * 10);
+        opp.velocity.set(0, 0, 0);
+      });
+
+      // Goleiro posicionado cobrindo o canto oposto
+      if (gk && !gk.isExpelled) {
+        gk.position.set(goalX - atkDir * 1.2, 0, fkZ >= 0 ? -1.4 : 1.4);
+        gk.velocity.set(0, 0, 0);
+        gk.heading = teamId === 0 ? Math.PI : 0;
+      }
+
+      this.freeKickMode = true;
+      this.freeKickState = {
+        teamId,
+        taker: chosenTaker,
+        x: fkX,
+        z: fkZ,
+        aimOffset: fkZ >= 0 ? -0.45 : 0.45,
+        wallPlayers,
+        aiTimer: 1.35
+      };
+
+      this.updateFreeKickAimMesh();
+      this.showEventBanner(bannerText, 2.4);
+
+      if (typeof document !== 'undefined') {
+        const fkBox = document.getElementById('freekick-overlay');
+        if (fkBox) fkBox.style.display = teamId === 0 ? 'flex' : 'none';
+      }
+      if (typeof window !== 'undefined' && window.AudioManager) {
+        window.AudioManager.narrate(teamId === 0 ? 'Falta marcada! Capricha na batida por cima da barreira!' : 'Falta perigosa para o adversário! Atenção barreira!');
+      }
+    }
+
+    startPracticeFreeKick() {
+      this.isPaused = false;
+      this.isMatchOver = false;
+      this.penaltyMode = false;
+      const taker = this.teamA.find(p => p.isStar && !p.isGoalkeeper && !p.isExpelled)
+        || this.teamA.find(p => !p.isGoalkeeper && !p.isExpelled)
+        || this.teamA[0];
+      // Posiciona outros colegas do time A prontos para rebote ou toque ensaiado
+      this.teamA.forEach((p, idx) => {
+        if (p === taker || p.isGoalkeeper || p.isExpelled) return;
+        p.position.set(22 + (idx % 2) * 5, 0, (idx % 2 === 0 ? -10 : 10));
+        p.velocity.set(0, 0, 0);
+      });
+      this.startFreeKick(0, taker, 28, -3.5, '🎯 BATER FALTA! CAPRICHA NO ÂNGULO!');
+    }
+
+    adjustFreeKickAim(delta) {
+      if (!this.freeKickMode || !this.freeKickState) return;
+      this.freeKickState.aimOffset = Math.max(-1.0, Math.min(1.0, this.freeKickState.aimOffset + delta));
+      this.updateFreeKickAimMesh();
+    }
+
+    executeFreeKick(style = 'curve') {
+      if (!this.freeKickMode || !this.freeKickState) return;
+      const st = this.freeKickState;
+      const taker = st.taker;
+      const goalX = st.teamId === 0 ? 52.5 : -52.5;
+      const teamArr = st.teamId === 0 ? this.teamA : this.teamB;
+
+      this.freeKickMode = false;
+      this.freeKickState = null;
+      this.hideFreeKickUI();
+
+      // Barreira salta tentando interceptar
+      if (style !== 'pass' && Array.isArray(st.wallPlayers)) {
+        st.wallPlayers.forEach(wp => { if (wp && !wp.isExpelled) wp.performHeader(); });
+      }
+
+      if (style === 'pass') {
+        const mate = teamArr.find(p => p !== taker && !p.isGoalkeeper && !p.isExpelled);
+        if (mate) {
+          if (taker) taker.performPass();
+          this.ball.pass(mate.position, 1.0, false, taker);
+          if (st.teamId === 0) this.selectControlledPlayer(mate);
+          return;
+        }
+      }
+
+      const targetZ = st.aimOffset * 3.55;
+      const targetY = style === 'power' ? 1.05 : 1.75;
+      const goalTarget = new THREE_REF.Vector3(goalX, targetY, targetZ);
+      const shootDir = goalTarget.sub(this.ball.position).normalize();
+
+      if (taker) taker.performShoot();
+      if (style === 'power') {
+        this.ball.kick(shootDir, 0.96, 0.14, st.aimOffset * 0.4, true, taker);
+        this.showEventBanner('⚡ BOMBA NA FALTA!', 1.5);
+      } else {
+        const curveSpin = st.aimOffset >= 0 ? -1.55 : 1.55;
+        this.ball.kick(shootDir, 0.84, 0.34, curveSpin, false, taker);
+        this.showEventBanner('🌀 BATIDA COLOCADA NA FALTA!', 1.5);
+      }
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        try { navigator.vibrate(25); } catch (err) {}
       }
     }
 
@@ -728,6 +925,18 @@
       }
 
       if (!this.isPlaying || this.isPaused || this.isMatchOver || this.penaltyMode) return;
+
+      if (this.freeKickMode && this.freeKickState) {
+        this.ball.velocity.set(0, 0, 0);
+        if (this.freeKickState.teamId === 1) {
+          this.freeKickState.aiTimer -= dt;
+          if (this.freeKickState.aiTimer <= 0) {
+            this.executeFreeKick(Math.random() < 0.6 ? 'curve' : 'power');
+          }
+        }
+        this.renderRadar();
+        return;
+      }
 
       if (this.kickoffGraceTimer > 0) {
         this.kickoffGraceTimer = Math.max(0, this.kickoffGraceTimer - dt);
@@ -1022,6 +1231,9 @@
 
     resetKickoff() {
       this.isGoalCelebration = false;
+      this.freeKickMode = false;
+      this.freeKickState = null;
+      this.hideFreeKickUI();
       this.pendingTackleApproach = null;
       this.ball.reset(0, 0);
 

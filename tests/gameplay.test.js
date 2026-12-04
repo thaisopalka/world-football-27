@@ -499,5 +499,50 @@ async function runTest(name, fn) {
     server.close();
   });
 
+  await runTest('21. Goleiro encaixa/agarra a bola + Sistema de Bater Falta com barreira', () => {
+    const { ball, match, ai } = createWorld();
+    const gkB = match.teamB[0];
+    ball.reset(49.5, 0.2);
+    ball.velocity.set(16.0, 0.7, 0.0);
+    ball.isPowerShot = false;
+    gkB.position.set(51.3, 0, 0.0);
+
+    const origRandom = Math.random;
+    Math.random = () => 0.1;
+    ai.updateGoalkeeper(gkB, 1 / 60, ball, match.teamB);
+    Math.random = origRandom;
+
+    assert.strictEqual(ball.currentOwner, gkB, 'Goleiro deve encaixar/agarrar chutes defensáveis');
+    assert.strictEqual(gkB.saveType, 'catch', 'Tipo de defesa deve ser catch (encaixe)');
+
+    match.startFreeKick(0, match.teamA[6], 28, -2);
+    assert.strictEqual(match.freeKickMode, true, 'Modo Bater Falta deve ficar ativo');
+    assert.strictEqual(match.freeKickState.wallPlayers.length, 3, 'Barreira deve ter 3 jogadores');
+
+    match.adjustFreeKickAim(0.3);
+    match.executeFreeKick('curve');
+    assert.strictEqual(match.freeKickMode, false, 'Após bater a falta, jogo volta a correr');
+    assert(ball.isFree && ball.velocity.x > 15, 'Bola deve viajar em direção ao gol na cobrança de falta');
+  });
+
+  await runTest('22. Múltiplas ações simultâneas (Correr + Chutar + Driblar)', () => {
+    const { input, match } = createWorld();
+    input.sprintToggle = true;
+    input.isChargingShot = true;
+    input.shotPower = 0.22;
+    input.keys['ArrowRight'] = true;
+    input.update(0.25);
+
+    assert.strictEqual(input.isSprinting, true, 'Deve manter corrida ativa enquanto carrega o chute');
+    assert(input.moveDir.x > 0.9, 'Deve manter movimentação enquanto carrega o chute');
+    assert(input.shotPower > 0.5, 'Força do chute deve subir simultaneamente à corrida');
+
+    input.isChargingShot = false;
+    input.shotReleased = true;
+    const p = match.controlledPlayer;
+    p.performDribble(1);
+    assert(p.isDribbling === true && input.consumeShot() > 0.5, 'Chute e drible disponíveis juntos');
+  });
+
   console.log(`\nResumo dos testes: ${results.filter(r => r.status === 'PASS').length}/${results.length} passaram.`);
 })();

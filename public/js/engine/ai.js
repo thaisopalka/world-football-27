@@ -17,6 +17,7 @@
     }
 
     update(dt, teamA, teamB, ball, controlledPlayerA, controlledPlayerB = null) {
+      if (this.match && this.match.freeKickMode) return;
       const possessingTeam = ball.currentOwner ? ball.currentOwner.teamId : null;
 
       // Atualiza jogadores do Time A (Player 1 + Companheiros IA)
@@ -304,36 +305,50 @@
           }
         }
 
-        // Alcance efetivo de defesa (com braços esticados no salto)
-        const reach = gk.isDiving ? 2.45 : 1.75;
-        if (distToBall <= reach && ball.position.y < 2.65) {
-          const shotSpeed = Math.hypot(ball.velocity.x, ball.velocity.z);
-          if (shotSpeed < 17 && !ball.isPowerShot && Math.random() < 0.45) {
-            // Encaixa e segura a bola para repor!
-            ball.setOwner(gk);
-            this.gkHoldTimers[gk.teamId] = 0;
-            gk.performSave('hands');
-          } else {
-            // Espalma a bola para os lados (fora da área/linha lateral)
-            const parrySide = zDiff >= 0 ? 1 : -1;
-            ball.currentOwner = null;
-            ball.isFree = true;
-            ball.isPowerShot = false;
-            ball.freeBallTimer = 0.35;
-            ball.lastTouchTeam = gk.teamId;
-            ball.lastOwner = gk;
+      // Alcance efetivo de defesa (com braços esticados no salto)
+      const reach = gk.isDiving ? 2.55 : 1.95;
+      if (ballComingFast && distToBall <= reach && ball.position.y < 2.75) {
+        const shotSpeed = Math.hypot(ball.velocity.x, ball.velocity.z);
+        const isCentered = Math.abs(zDiff) < 1.35;
+        // Encaixa/Agarra firme chutes normais e bolas defensáveis; só espalma bombas/Power Shots ou cantos extremos
+        const canCatch = !ball.isPowerShot && (shotSpeed < 24 || (isCentered && shotSpeed < 30));
 
-            ball.velocity.x = facing * (7.5 + Math.random() * 4.5);
-            ball.velocity.z = parrySide * (9.5 + Math.random() * 4.0);
-            ball.velocity.y = 2.8 + Math.random() * 2.2;
-            ball.position.x = gk.position.x + facing * 0.9;
+        if (canCatch && Math.random() < 0.85) {
+          // AGARRA E ENCAIXA A BOLA NO PEITO PARA REPOR!
+          ball.setOwner(gk);
+          this.gkHoldTimers[gk.teamId] = 0;
+          gk.performSave('catch');
+          if (typeof window !== 'undefined' && window.AudioManager) {
+            window.AudioManager.playKick(0.45);
+            window.AudioManager.narrate(`${gk.name} encaixa firme! Segura o goleirão!`);
+          }
+          if (this.match && typeof this.match.showEventBanner === 'function') {
+            this.match.showEventBanner(`🧤 ENCAIXOU! ${gk.name.toUpperCase()} AGARROU!`, 1.4);
+          }
+        } else {
+          // Espalma a bola para os lados (fora da área/linha lateral)
+          const parrySide = zDiff >= 0 ? 1 : -1;
+          ball.currentOwner = null;
+          ball.isFree = true;
+          ball.isPowerShot = false;
+          ball.freeBallTimer = 0.35;
+          ball.lastTouchTeam = gk.teamId;
+          ball.lastOwner = gk;
 
-            if (typeof window !== 'undefined' && window.AudioManager) {
-              window.AudioManager.playKick(0.75);
-              window.AudioManager.narrate(`Defesaça do goleiro ${gk.name}! Espalmou para o lado!`);
-            }
+          ball.velocity.x = facing * (7.5 + Math.random() * 4.5);
+          ball.velocity.z = parrySide * (9.5 + Math.random() * 4.0);
+          ball.velocity.y = 2.8 + Math.random() * 2.2;
+          ball.position.x = gk.position.x + facing * 0.9;
+
+          if (typeof window !== 'undefined' && window.AudioManager) {
+            window.AudioManager.playKick(0.75);
+            window.AudioManager.narrate(`Defesaça do goleiro ${gk.name}! Espalmou para o lado!`);
+          }
+          if (this.match && typeof this.match.showEventBanner === 'function') {
+            this.match.showEventBanner(`🧤 ESPALMOU! GRANDE DEFESA DE ${gk.name.toUpperCase()}!`, 1.4);
           }
         }
+      }
       }
     }
 

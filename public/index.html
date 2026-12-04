@@ -206,9 +206,22 @@
       </button>
 
       <div class="start-android-bar">
+        <button type="button" class="league-pill" style="border-color:#facc15; color:#fef08a;" onclick="closeAllHubModals(); window.Game.match.startPracticeFreeKick();">🎯 BATER FALTA</button>
         <button type="button" class="league-pill" onclick="toggleFullscreenAndroid()">⛶ TELA CHEIA (ANDROID)</button>
         <button type="button" id="btn-install-pwa" class="league-pill" style="display:none; background:#00ff88; color:#022c22; border-color:#00ff88;" onclick="installAndroidPWA()">📲 INSTALAR APP</button>
       </div>
+    </div>
+  </div>
+
+  <!-- CONTROLE INTERATIVO DE COBRANÇA DE FALTA (BATER FALTA) -->
+  <div id="freekick-overlay" style="display:none;">
+    <div class="fk-title">🎯 COBRANÇA DE FALTA — MIRE E BATA POR CIMA DA BARREIRA!</div>
+    <div class="fk-buttons-row">
+      <button type="button" class="fk-btn aim" onclick="window.Game.match.adjustFreeKickAim(-0.22)">⬅️ MIRA</button>
+      <button type="button" class="fk-btn curve" onclick="window.Game.match.executeFreeKick('curve')">🌀 COLOCADA</button>
+      <button type="button" class="fk-btn power" onclick="window.Game.match.executeFreeKick('power')">⚡ BOMBA</button>
+      <button type="button" class="fk-btn pass" onclick="window.Game.match.executeFreeKick('pass')">⚽ PASSE</button>
+      <button type="button" class="fk-btn aim" onclick="window.Game.match.adjustFreeKickAim(0.22)">MIRA ➡️</button>
     </div>
   </div>
 
@@ -285,6 +298,7 @@
         <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="togglePauseGame(); openHubModal('leagues');">🏆 ESCOLHER CAMPEONATO / 2P</button>
         <button class="btn-collect" style="background: linear-gradient(135deg, #8b5cf6, #6d28d9);" onclick="document.getElementById('pause-modal').style.display='none'; openSubsModal();">🔄 FAZER SUBSTITUIÇÃO</button>
         <button class="btn-collect" style="background: linear-gradient(135deg, #f59e0b, #d97706);" onclick="togglePauseGame(); window.Game.match.resetKickoff();">🔁 REINICIAR PARTIDA</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #10b981, #059669);" onclick="document.getElementById('pause-modal').style.display='none'; window.Game.match.startPracticeFreeKick();">🎯 BATER FALTA AGORA</button>
         <button class="btn-collect" style="background: linear-gradient(135deg, #0ea5e9, #0369a1);" onclick="toggleFullscreenAndroid()">⛶ TELA CHEIA (ANDROID)</button>
         <button class="btn-collect" style="background: #334155;" onclick="goToHomeScreen()">🏠 MENU INICIAL</button>
       </div>
