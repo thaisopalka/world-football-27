@@ -99,7 +99,26 @@ window.refreshProfileUI = function () {
   if (!prof) return;
   const p1 = prof.getProfile('p1');
   const badge = document.getElementById('hud-cards-count');
+  const homeCards = document.getElementById('home-cards-count');
+  const homeName = document.getElementById('home-player-name');
   if (badge) badge.textContent = p1.cards;
+  if (homeCards) homeCards.textContent = p1.cards;
+  if (homeName && document.activeElement !== homeName) homeName.value = p1.name;
+};
+
+window.openFromHome = function (tab = 'leagues') {
+  document.getElementById('start-screen').style.display = 'none';
+  window.openHubModal(tab);
+};
+
+window.goToHomeScreen = function () {
+  document.getElementById('pause-modal').style.display = 'none';
+  document.getElementById('hub-modal').style.display = 'none';
+  document.getElementById('fulltime-modal').style.display = 'none';
+  document.getElementById('subs-modal').style.display = 'none';
+  if (window.Game?.match) window.Game.match.isPaused = true;
+  refreshProfileUI();
+  document.getElementById('start-screen').style.display = 'flex';
 };
 
 window.openHubModal = function (tab = 'leagues') {
@@ -115,12 +134,13 @@ window.openHubModal = function (tab = 'leagues') {
   renderHubTab(tab);
 };
 
-window.closeAllHubModals = function () {
+window.closeAllHubModals = function (resumeMatch = true) {
+  document.getElementById('start-screen').style.display = 'none';
   document.getElementById('hub-modal').style.display = 'none';
   document.getElementById('subs-modal').style.display = 'none';
   document.getElementById('help-modal').style.display = 'none';
   document.getElementById('pause-modal').style.display = 'none';
-  if (window.Game && window.Game.match && !window.Game.match.penaltyMode && !window.Game.match.isMatchOver) {
+  if (resumeMatch && window.Game && window.Game.match && !window.Game.match.penaltyMode && !window.Game.match.isMatchOver) {
     window.Game.match.isPaused = false;
   }
 };
@@ -621,7 +641,9 @@ function renderTrophiesTab() {
 window.openSubsModal = function () {
   const match = window.Game?.match;
   if (!match) return;
-  match.setPaused(true);
+  match.isPaused = true;
+  const pauseModal = document.getElementById('pause-modal');
+  if (pauseModal) pauseModal.style.display = 'none';
 
   const startersBox = document.getElementById('subs-starters-list');
   const benchBox = document.getElementById('subs-bench-list');

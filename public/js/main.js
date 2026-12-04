@@ -52,6 +52,7 @@ class GameApp {
     this.stadium = new Stadium(this.scene);
     this.ball = new Ball(this.scene);
     this.match = new MatchManager(this.scene, this.ball, window.TEAMS_DATABASE, this.profiles);
+    this.match.isPaused = true; // Aguarda o jogador escolher campeonato/time na Tela Inicial!
     this.ai = new MatchAI(this.match);
     this.input = new InputManager();
 

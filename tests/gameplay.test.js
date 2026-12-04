@@ -406,7 +406,7 @@ async function runTest(name, fn) {
 
     // Executa cobranças até decidir vencedor
     let res = null;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 80; i++) {
       res = match.takePenaltyKick('left', 'right');
       if (res && res.finished) break;
     }

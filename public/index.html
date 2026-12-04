@@ -157,6 +157,50 @@
     </div>
   </div>
 
+  <!-- TELA INICIAL PRINCIPAL (Abre antes da partida rolar!) -->
+  <div id="start-screen" class="overlay-modal" style="display: flex;">
+    <div class="start-card">
+      <div class="start-badge">TEMPORADA 2026 / 2027 • EDIÇÃO POWER</div>
+      <h1 class="start-title">⚽ SOCCER STARS 2027</h1>
+      <p class="start-subtitle">Escolha seu campeonato, monte seu time ou jogue em 2 celulares!</p>
+
+      <div class="start-profile-row">
+        <label>Seu Nome: <input id="home-player-name" value="Craque P1" maxlength="16" onchange="window.Game && window.Game.profiles.setPlayerName('p1', this.value)"></label>
+        <div class="start-cards-pill">🃏 <span id="home-cards-count">15</span> Cards</div>
+      </div>
+
+      <div class="start-menu-grid">
+        <button type="button" class="start-menu-btn primary" onclick="openFromHome('leagues')">
+          <span class="smb-icon">🌍</span>
+          <span class="smb-title">ESCOLHER CAMPEONATO & TIME</span>
+          <span class="smb-desc">Brasileirão, Libertadores, Inglês, Champions & +5 ligas</span>
+        </button>
+
+        <button type="button" class="start-menu-btn gold" onclick="openFromHome('tournament')">
+          <span class="smb-icon">🏆</span>
+          <span class="smb-title">TORNEIO MATA-MATA (1P ou 2P)</span>
+          <span class="smb-desc">Oitavas, Quartas, Semifinal, Final, Taças & Pênaltis</span>
+        </button>
+
+        <button type="button" class="start-menu-btn blue" onclick="openFromHome('multiplayer')">
+          <span class="smb-icon">📱</span>
+          <span class="smb-title">2 CELULARES NO WI-FI (P1 vs P2)</span>
+          <span class="smb-desc">Jogue com seu filho ou amigo em 2 aparelhos</span>
+        </button>
+
+        <button type="button" class="start-menu-btn purple" onclick="openFromHome('market')">
+          <span class="smb-icon">🃏</span>
+          <span class="smb-title">MERCADO DE CRAQUES & TAÇAS</span>
+          <span class="smb-desc">Compre, venda e troque jogadores usando seus Cards</span>
+        </button>
+      </div>
+
+      <button type="button" class="btn-quick-kickoff" onclick="startQuickMatch(false)">
+        ⚡ JOGO RÁPIDO AGORA (FLAMENGO x REAL MADRID)
+      </button>
+    </div>
+  </div>
+
   <!-- HUB CENTRAL SOCCER STARS 2027 (Ligas, Torneios, 2 Players Wi-Fi, Perfil/Mercado, Troféus) -->
   <div id="hub-modal" class="overlay-modal" onclick="if(event.target === this) closeAllHubModals()">
     <div class="hub-content">
@@ -176,7 +220,7 @@
   </div>
 
   <!-- MODAL DE SUBSTITUIÇÕES DURANTE A PARTIDA -->
-  <div id="subs-modal" class="overlay-modal" onclick="if(event.target === this){ this.style.display='none'; window.Game.match.setPaused(false); }">
+  <div id="subs-modal" class="overlay-modal" onclick="if(event.target === this){ this.style.display='none'; window.Game.match.isPaused = false; }">
     <div class="help-content" style="max-width: 640px;">
       <div class="help-title">🔄 SUBSTITUIÇÕES EM CAMPO</div>
       <p style="color:#cbd5e1; font-size:0.86rem; margin-bottom:12px;">1. Selecione quem sai do campo • 2. Toque no reserva que entra com 100% de energia!</p>
@@ -191,7 +235,7 @@
         </div>
       </div>
       <div style="text-align:right; margin-top:16px;">
-        <button class="btn-collect" onclick="document.getElementById('subs-modal').style.display='none'; window.Game.match.setPaused(false);">VOLTAR AO JOGO</button>
+        <button class="btn-collect" onclick="document.getElementById('subs-modal').style.display='none'; window.Game.match.isPaused = false;">VOLTAR AO JOGO</button>
       </div>
     </div>
   </div>
@@ -226,9 +270,10 @@
       <div class="help-title">⏸️ JOGO PAUSADO</div>
       <div style="display: flex; flex-direction: column; gap: 12px; margin-top:16px;">
         <button class="btn-collect" onclick="togglePauseGame()">▶️ RETOMAR PARTIDA</button>
-        <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="togglePauseGame(); openHubModal('leagues');">🏆 MENU / TROCAR TIMES</button>
-        <button class="btn-collect" style="background: linear-gradient(135deg, #8b5cf6, #6d28d9);" onclick="togglePauseGame(); openSubsModal();">🔄 FAZER SUBSTITUIÇÃO</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="togglePauseGame(); openHubModal('leagues');">🏆 ESCOLHER CAMPEONATO / 2P</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #8b5cf6, #6d28d9);" onclick="document.getElementById('pause-modal').style.display='none'; openSubsModal();">🔄 FAZER SUBSTITUIÇÃO</button>
         <button class="btn-collect" style="background: linear-gradient(135deg, #f59e0b, #d97706);" onclick="togglePauseGame(); window.Game.match.resetKickoff();">🔁 REINICIAR PARTIDA</button>
+        <button class="btn-collect" style="background: #334155;" onclick="goToHomeScreen()">🏠 MENU INICIAL</button>
       </div>
     </div>
   </div>

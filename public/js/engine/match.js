@@ -1006,7 +1006,11 @@
 
       const kickoffPlayer = this.teamA.find(p => !p.isGoalkeeper && !p.isExpelled) || this.teamA[0];
       this.selectControlledPlayer(kickoffPlayer);
-      if (kickoffPlayer) kickoffPlayer.position.set(-1.0, 0, 0);
+      if (kickoffPlayer) {
+        kickoffPlayer.position.set(-0.8, 0, 0);
+        this.ball.position.set(0, this.ball.radius, 0);
+        this.ball.setOwner(kickoffPlayer);
+      }
 
       if (typeof window !== 'undefined' && window.AudioManager) {
         window.AudioManager.playWhistle('short');
