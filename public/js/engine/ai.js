@@ -16,25 +16,32 @@
       this.pressAssistActive = !!active;
     }
 
-    update(dt, teamA, teamB, ball, controlledPlayer) {
+    update(dt, teamA, teamB, ball, controlledPlayerA, controlledPlayerB = null) {
       const possessingTeam = ball.currentOwner ? ball.currentOwner.teamId : null;
 
-      // Atualiza jogadores do Time A (Usuário + Companheiros IA)
+      // Atualiza jogadores do Time A (Player 1 + Companheiros IA)
       teamA.forEach(p => {
-        if (p === controlledPlayer) {
+        if (p.isExpelled) return;
+        if (p === controlledPlayerA) {
           if (p.isGoalkeeper) this.updateGoalkeeper(p, dt, ball, teamA);
           return;
         }
         this.updatePlayerAI(p, dt, teamA, teamB, ball, possessingTeam === 0, true);
       });
 
-      // Atualiza jogadores do Time B (Adversário CPU)
+      // Atualiza jogadores do Time B (Player 2 se houver + IA)
       teamB.forEach(p => {
+        if (p.isExpelled) return;
+        if (controlledPlayerB && p === controlledPlayerB) {
+          if (p.isGoalkeeper) this.updateGoalkeeper(p, dt, ball, teamB);
+          return;
+        }
         this.updatePlayerAI(p, dt, teamB, teamA, ball, possessingTeam === 1, false);
       });
     }
 
     updatePlayerAI(player, dt, myTeam, opponentTeam, ball, teamHasBall, isUserTeam) {
+      if (player.isExpelled) return;
       if (player.isGoalkeeper) {
         this.updateGoalkeeper(player, dt, ball, myTeam);
         return;
@@ -89,7 +96,7 @@
       let closestToBall = null;
       let minDist = 999;
       for (let i = 0; i < myTeam.length; i++) {
-        if (myTeam[i].isGoalkeeper) continue;
+        if (myTeam[i].isGoalkeeper || myTeam[i].isExpelled) continue;
         const d = myTeam[i].position.distanceTo(ball.position);
         if (d < minDist) {
           minDist = d;
@@ -147,7 +154,7 @@
 
       for (let i = 0; i < myTeam.length; i++) {
         const teammate = myTeam[i];
-        if (teammate === player || teammate.isGoalkeeper) continue;
+        if (teammate === player || teammate.isGoalkeeper || teammate.isExpelled) continue;
 
         const fwdProgress = (teammate.position.x - player.position.x) * attackDir;
         const passDist = player.position.distanceTo(teammate.position);

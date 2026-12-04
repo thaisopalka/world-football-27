@@ -1,6 +1,6 @@
-// WORLD FOOTBALL 27 - PRIME Cross-Platform Input Manager
-// Analógico Virtual 360° + Botões Contextuais de ATAQUE e DEFESA sobrepostos ao campo
-// Suporte unificado a Toque (Android/Tablet), Mouse, Teclado (sem conflito de teclas) e Gamepad
+// SOCCER STARS 2027 - PRIME Cross-Platform Input Manager (SUPER POWER)
+// Analógico Virtual 360° ultra-responsivo (Toque + Mouse + Teclado WASD/Setas sem conflito)
+// + Botões Contextuais de ATAQUE e DEFESA + Finta, Chute Colocado, Dancinha e Rede 2P
 
 (function (globalScope) {
   const THREE_REF = typeof THREE !== 'undefined' ? THREE : globalScope.THREE;
@@ -11,20 +11,23 @@
       this.isSprinting = false;
       this.sprintHeldButton = false;
 
-      // Chute Normal
+      // Chute Normal & Colocado
       this.isChargingShot = false;
       this.shotPower = 0.0;
       this.shotReleased = false;
+      this.finesseRequested = false;
 
       // Super Chute / Power Shot Prime
       this.isChargingPowerShot = false;
       this.powerShotCharge = 0.0;
       this.powerShotReleased = false;
 
-      // Ações discretas (Ataque & Defesa)
+      // Ações discretas (Ataque & Defesa & Extras)
       this.passRequested = false;
       this.throughRequested = false;
       this.dribbleRequested = false;
+      this.skillRequested = false;
+      this.danceRequested = false;
       this.divididaRequested = false;
       this.slideTackleRequested = false;
       this.switchRequested = false;
@@ -38,10 +41,11 @@
       this.keys = {};
       this.contextMode = 'attack'; // 'attack' | 'defense'
 
-      // Joystick virtual (Touch + Mouse pointer)
+      // Joystick virtual (Toque + Mouse) com anel visível fixo para facilitar para crianças
       this.joystick = {
         active: false,
         pointerId: null,
+        touchId: null,
         startX: 0,
         startY: 0,
         maxRadius: 56
@@ -51,7 +55,7 @@
         this.initKeyboard();
         this.initGamepad();
         if (typeof document !== 'undefined') {
-          this.initPointerJoystick();
+          this.initVirtualJoystick();
           this.initContextualButtons();
         }
       }
@@ -60,7 +64,6 @@
     setContextMode(mode) {
       if (this.contextMode === mode) return;
       this.contextMode = mode;
-      // Reseta ações contextuais presas ao trocar de posse
       if (mode === 'defense') {
         this.isChargingShot = false;
         this.isChargingPowerShot = false;
@@ -73,22 +76,31 @@
 
     initKeyboard() {
       window.addEventListener('keydown', (e) => {
-        if (e.repeat) return; // Evita múltiplos disparos por um único toque
+        // Impede que botões HTML focados roubem Espaço/Enter/Setas
+        if (typeof document !== 'undefined' && document.activeElement && document.activeElement.tagName === 'BUTTON') {
+          document.activeElement.blur();
+        }
+
+        // Ignora atalhos se o usuário estiver digitando o nome no campo de texto
+        if (typeof document !== 'undefined' && document.activeElement &&
+            (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
+          return;
+        }
+
         this.keys[e.code] = true;
 
-        // Pausa
-        if (e.code === 'Escape' || e.code === 'KeyP') {
-          this.pauseRequested = true;
-          return;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
         }
 
-        // Trocar de Jogador
-        if (e.code === 'KeyQ') {
-          this.switchRequested = true;
-          return;
-        }
+        if (e.repeat) return;
 
-        // Super Chute Power (E ou C)
+        if (e.code === 'Escape' || e.code === 'KeyP') { this.pauseRequested = true; return; }
+        if (e.code === 'KeyQ') { this.switchRequested = true; return; }
+        if (e.code === 'KeyF') { this.skillRequested = true; return; }
+        if (e.code === 'KeyG') { this.danceRequested = true; return; }
+        if (e.code === 'KeyB') { this.finesseRequested = true; return; }
+
         if (e.code === 'KeyE' || e.code === 'KeyC') {
           if (!this.isChargingPowerShot) {
             this.isChargingPowerShot = true;
@@ -98,13 +110,11 @@
           return;
         }
 
-        // Espaço: CHUTE (no ataque) ou DIVIDIDA (na defesa)
         if (e.code === 'Space') {
-          e.preventDefault();
           if (this.contextMode === 'attack') {
             if (!this.isChargingShot && !this.isChargingPowerShot) {
               this.isChargingShot = true;
-              this.shotPower = 0.15;
+              this.shotPower = 0.18;
             }
           } else {
             this.divididaRequested = true;
@@ -112,43 +122,27 @@
           return;
         }
 
-        // J ou Enter: PASSE (ataque) ou PRESSÃO (defesa)
         if (e.code === 'KeyJ' || e.code === 'Enter') {
-          if (this.contextMode === 'attack') {
-            this.passRequested = true;
-          } else {
-            this.isPressuring = true;
-          }
+          if (this.contextMode === 'attack') this.passRequested = true;
+          else this.isPressuring = true;
           return;
         }
 
-        // L ou U: LANÇAMENTO (ataque) ou INTERCEPTAR (defesa)
         if (e.code === 'KeyL' || e.code === 'KeyU') {
-          if (this.contextMode === 'attack') {
-            this.throughRequested = true;
-          } else {
-            this.isIntercepting = true;
-          }
+          if (this.contextMode === 'attack') this.throughRequested = true;
+          else this.isIntercepting = true;
           return;
         }
 
-        // K ou X: DRIBLE (ataque) ou CARRINHO (defesa)
         if (e.code === 'KeyK' || e.code === 'KeyX') {
-          if (this.contextMode === 'attack') {
-            this.dribbleRequested = true;
-          } else {
-            this.slideTackleRequested = true;
-          }
+          if (this.contextMode === 'attack') this.dribbleRequested = true;
+          else this.slideTackleRequested = true;
           return;
         }
 
-        // H ou V: PROTEGER BOLA (ataque) ou DIVIDIDA direta (defesa)
         if (e.code === 'KeyH' || e.code === 'KeyV') {
-          if (this.contextMode === 'attack') {
-            this.isProtecting = true;
-          } else {
-            this.divididaRequested = true;
-          }
+          if (this.contextMode === 'attack') this.isProtecting = true;
+          else this.divididaRequested = true;
         }
       });
 
@@ -161,25 +155,15 @@
             this.isChargingPowerShot = false;
           }
         }
-
         if (e.code === 'Space') {
           if (this.isChargingShot) {
             this.shotReleased = true;
             this.isChargingShot = false;
           }
         }
-
-        if (e.code === 'KeyJ' || e.code === 'Enter') {
-          this.isPressuring = false;
-        }
-
-        if (e.code === 'KeyL' || e.code === 'KeyU') {
-          this.isIntercepting = false;
-        }
-
-        if (e.code === 'KeyH' || e.code === 'KeyV') {
-          this.isProtecting = false;
-        }
+        if (e.code === 'KeyJ' || e.code === 'Enter') this.isPressuring = false;
+        if (e.code === 'KeyL' || e.code === 'KeyU') this.isIntercepting = false;
+        if (e.code === 'KeyH' || e.code === 'KeyV') this.isProtecting = false;
       });
     }
 
@@ -194,49 +178,18 @@
       });
     }
 
-    initPointerJoystick() {
+    initVirtualJoystick() {
       const joyZone = document.getElementById('touch-joystick-zone');
       const joyThumb = document.getElementById('touch-joystick-thumb');
       const joyBase = document.getElementById('touch-joystick-base');
+      const fixedPad = document.getElementById('joystick-fixed-pad');
       if (!joyZone) return;
 
-      joyZone.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        joyZone.setPointerCapture(e.pointerId);
-        this.joystick.active = true;
-        this.joystick.pointerId = e.pointerId;
-
-        const rect = joyZone.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        this.joystick.startX = x;
-        this.joystick.startY = y;
-
-        if (joyBase) {
-          joyBase.style.left = x + 'px';
-          joyBase.style.top = y + 'px';
-          joyBase.style.display = 'block';
-        }
-        if (joyThumb) {
-          joyThumb.style.left = x + 'px';
-          joyThumb.style.top = y + 'px';
-          joyThumb.style.display = 'block';
-        }
-      });
-
-      joyZone.addEventListener('pointermove', (e) => {
-        if (!this.joystick.active || e.pointerId !== this.joystick.pointerId) return;
-        e.preventDefault();
-
-        const rect = joyZone.getBoundingClientRect();
-        const cx = e.clientX - rect.left;
-        const cy = e.clientY - rect.top;
-
+      const updateStickVisual = (cx, cy) => {
         const dx = cx - this.joystick.startX;
         const dy = cy - this.joystick.startY;
         const dist = Math.hypot(dx, dy);
         const maxR = this.joystick.maxRadius;
-
         const angle = Math.atan2(dy, dx);
         const clampedDist = Math.min(dist, maxR);
 
@@ -251,50 +204,125 @@
         } else {
           this.moveDir.set(0, 0);
         }
-      });
+      };
 
-      const endPointer = (e) => {
-        if (e.pointerId !== this.joystick.pointerId) return;
+      const startStick = (clientX, clientY) => {
+        const rect = joyZone.getBoundingClientRect();
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
+
+        // Se tocou dentro do círculo fixo visível, usa o centro do círculo fixo como origem para facilitar!
+        if (fixedPad) {
+          const padRect = fixedPad.getBoundingClientRect();
+          const padCenterX = (padRect.left + padRect.width / 2) - rect.left;
+          const padCenterY = (padRect.top + padRect.height / 2) - rect.top;
+          if (Math.hypot(x - padCenterX, y - padCenterY) <= 72) {
+            this.joystick.startX = padCenterX;
+            this.joystick.startY = padCenterY;
+          } else {
+            this.joystick.startX = x;
+            this.joystick.startY = y;
+          }
+        } else {
+          this.joystick.startX = x;
+          this.joystick.startY = y;
+        }
+
+        if (joyBase) {
+          joyBase.style.left = this.joystick.startX + 'px';
+          joyBase.style.top = this.joystick.startY + 'px';
+          joyBase.style.display = 'block';
+        }
+        if (joyThumb) {
+          joyThumb.style.left = x + 'px';
+          joyThumb.style.top = y + 'px';
+          joyThumb.style.display = 'block';
+        }
+        updateStickVisual(x, y);
+      };
+
+      const resetStick = () => {
         this.joystick.active = false;
         this.joystick.pointerId = null;
+        this.joystick.touchId = null;
         this.moveDir.set(0, 0);
         if (joyBase) joyBase.style.display = 'none';
         if (joyThumb) joyThumb.style.display = 'none';
       };
 
-      joyZone.addEventListener('pointerup', endPointer);
-      joyZone.addEventListener('pointercancel', endPointer);
+      // Suporte PointerEvent (Mouse + Toque moderno)
+      joyZone.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
+        try { joyZone.setPointerCapture(e.pointerId); } catch (err) {}
+        this.joystick.active = true;
+        this.joystick.pointerId = e.pointerId;
+        startStick(e.clientX, e.clientY);
+      });
+
+      joyZone.addEventListener('pointermove', (e) => {
+        if (!this.joystick.active || e.pointerId !== this.joystick.pointerId) return;
+        e.preventDefault();
+        const rect = joyZone.getBoundingClientRect();
+        updateStickVisual(e.clientX - rect.left, e.clientY - rect.top);
+      });
+
+      joyZone.addEventListener('pointerup', (e) => {
+        if (e.pointerId === this.joystick.pointerId) resetStick();
+      });
+      joyZone.addEventListener('pointercancel', (e) => {
+        if (e.pointerId === this.joystick.pointerId) resetStick();
+      });
+
+      // Fallback explícito TouchEvent para navegadores Android antigos
+      joyZone.addEventListener('touchstart', (e) => {
+        if (this.joystick.active) return;
+        e.preventDefault();
+        const t = e.changedTouches[0];
+        this.joystick.active = true;
+        this.joystick.touchId = t.identifier;
+        startStick(t.clientX, t.clientY);
+      }, { passive: false });
+
+      joyZone.addEventListener('touchmove', (e) => {
+        if (!this.joystick.active || this.joystick.touchId === null) return;
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === this.joystick.touchId) {
+            const rect = joyZone.getBoundingClientRect();
+            updateStickVisual(e.changedTouches[i].clientX - rect.left, e.changedTouches[i].clientY - rect.top);
+            break;
+          }
+        }
+      }, { passive: false });
+
+      joyZone.addEventListener('touchend', (e) => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === this.joystick.touchId) { resetStick(); break; }
+        }
+      });
     }
 
     initContextualButtons() {
-      // --- BOTÕES DE ATAQUE ---
+      // ATAQUE
       this.bindActionButton('btn-shoot',
-        () => { this.isChargingShot = true; this.shotPower = 0.15; },
-        () => {
-          if (this.isChargingShot) {
-            this.shotReleased = true;
-            this.isChargingShot = false;
-          }
-        }
+        () => { this.isChargingShot = true; this.shotPower = 0.18; },
+        () => { if (this.isChargingShot) { this.shotReleased = true; this.isChargingShot = false; } }
       );
-
       this.bindActionButton('btn-power-shot',
         () => {
           this.isChargingPowerShot = true;
           this.powerShotCharge = 0.25;
           if (window.AudioManager) window.AudioManager.playPowerShotCharge();
         },
-        () => {
-          if (this.isChargingPowerShot) {
-            this.powerShotReleased = true;
-            this.isChargingPowerShot = false;
-          }
-        }
+        () => { if (this.isChargingPowerShot) { this.powerShotReleased = true; this.isChargingPowerShot = false; } }
       );
-
+      this.bindActionButton('btn-finesse', () => { this.finesseRequested = true; });
       this.bindActionButton('btn-pass', () => { this.passRequested = true; });
       this.bindActionButton('btn-through', () => { this.throughRequested = true; });
       this.bindActionButton('btn-dribble', () => { this.dribbleRequested = true; });
+      this.bindActionButton('btn-skill', () => { this.skillRequested = true; });
+      this.bindActionButton('btn-dance', () => { this.danceRequested = true; });
       this.bindActionButton('btn-protect',
         () => { this.isProtecting = true; },
         () => { this.isProtecting = false; }
@@ -304,7 +332,7 @@
         () => { this.sprintHeldButton = false; }
       );
 
-      // --- BOTÕES DE DEFESA ---
+      // DEFESA
       this.bindActionButton('btn-dividida', () => { this.divididaRequested = true; });
       this.bindActionButton('btn-slide-tackle', () => { this.slideTackleRequested = true; });
       this.bindActionButton('btn-pressure',
@@ -320,8 +348,6 @@
         () => { this.sprintHeldButton = true; },
         () => { this.sprintHeldButton = false; }
       );
-
-      // Troca rápida compartilhada (canto esquerdo ou atalho)
       this.bindActionButton('btn-switch', () => { this.switchRequested = true; });
     }
 
@@ -332,6 +358,7 @@
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        el.blur();
         el.classList.add('active');
         if (onStart) onStart();
       });
@@ -380,47 +407,6 @@
             this.moveDir.y = axY;
           }
           if (gp.buttons[7] && gp.buttons[7].pressed) this.isSprinting = true;
-
-          const lb = gp.buttons[4] && gp.buttons[4].pressed;
-          const rb = gp.buttons[5] && gp.buttons[5].pressed;
-          const btnX = gp.buttons[2] && gp.buttons[2].pressed;
-
-          if (lb && rb && btnX) {
-            if (!this.isChargingPowerShot) {
-              this.isChargingPowerShot = true;
-              this.powerShotCharge = 0.25;
-              if (window.AudioManager) window.AudioManager.playPowerShotCharge();
-            }
-          } else if (this.isChargingPowerShot) {
-            this.powerShotReleased = true;
-            this.isChargingPowerShot = false;
-          } else if (btnX) {
-            if (this.contextMode === 'attack') {
-              if (!this.isChargingShot) {
-                this.isChargingShot = true;
-                this.shotPower = 0.15;
-              }
-            } else {
-              this.divididaRequested = true;
-            }
-          } else if (this.isChargingShot) {
-            this.shotReleased = true;
-            this.isChargingShot = false;
-          }
-
-          if (gp.buttons[0] && gp.buttons[0].pressed) {
-            if (this.contextMode === 'attack') this.passRequested = true;
-            else this.isPressuring = true;
-          }
-          if (gp.buttons[3] && gp.buttons[3].pressed) {
-            if (this.contextMode === 'attack') this.throughRequested = true;
-            else this.isIntercepting = true;
-          }
-          if (gp.buttons[1] && gp.buttons[1].pressed) {
-            if (this.contextMode === 'attack') this.dribbleRequested = true;
-            else this.slideTackleRequested = true;
-          }
-          if (lb && !rb) this.switchRequested = true;
         }
       }
 
@@ -431,7 +417,6 @@
         this.shotPower = Math.min(1.0, this.shotPower + dt * 1.45);
       }
 
-      // Atualiza Barra de Força visual no HUD
       if (typeof document !== 'undefined') {
         const powerBar = document.getElementById('shot-power-fill');
         const powerContainer = document.getElementById('shot-power-container');
@@ -477,61 +462,16 @@
       return 0;
     }
 
-    consumePass() {
-      if (this.passRequested) {
-        this.passRequested = false;
-        return true;
-      }
-      return false;
-    }
-
-    consumeThrough() {
-      if (this.throughRequested) {
-        this.throughRequested = false;
-        return true;
-      }
-      return false;
-    }
-
-    consumeDribble() {
-      if (this.dribbleRequested) {
-        this.dribbleRequested = false;
-        return true;
-      }
-      return false;
-    }
-
-    consumeDividida() {
-      if (this.divididaRequested) {
-        this.divididaRequested = false;
-        return true;
-      }
-      return false;
-    }
-
-    consumeSlideTackle() {
-      if (this.slideTackleRequested) {
-        this.slideTackleRequested = false;
-        return true;
-      }
-      return false;
-    }
-
-    consumeSwitch() {
-      if (this.switchRequested) {
-        this.switchRequested = false;
-        return true;
-      }
-      return false;
-    }
-
-    consumePause() {
-      if (this.pauseRequested) {
-        this.pauseRequested = false;
-        return true;
-      }
-      return false;
-    }
+    consumeFinesse() { if (this.finesseRequested) { this.finesseRequested = false; return true; } return false; }
+    consumePass() { if (this.passRequested) { this.passRequested = false; return true; } return false; }
+    consumeThrough() { if (this.throughRequested) { this.throughRequested = false; return true; } return false; }
+    consumeDribble() { if (this.dribbleRequested) { this.dribbleRequested = false; return true; } return false; }
+    consumeSkill() { if (this.skillRequested) { this.skillRequested = false; return true; } return false; }
+    consumeDance() { if (this.danceRequested) { this.danceRequested = false; return true; } return false; }
+    consumeDividida() { if (this.divididaRequested) { this.divididaRequested = false; return true; } return false; }
+    consumeSlideTackle() { if (this.slideTackleRequested) { this.slideTackleRequested = false; return true; } return false; }
+    consumeSwitch() { if (this.switchRequested) { this.switchRequested = false; return true; } return false; }
+    consumePause() { if (this.pauseRequested) { this.pauseRequested = false; return true; } return false; }
   }
 
   if (typeof window !== 'undefined') window.InputManager = InputManager;

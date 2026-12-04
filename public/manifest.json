@@ -1,10 +1,10 @@
 {
-  "name": "WORLD FOOTBALL 27",
-  "short_name": "WF27",
+  "name": "Soccer Stars 2027",
+  "short_name": "SoccerStars27",
   "start_url": "./index.html",
   "display": "standalone",
   "orientation": "landscape",
-  "background_color": "#060913",
+  "background_color": "#0c1a3e",
   "theme_color": "#00ff87",
   "icons": [
     {

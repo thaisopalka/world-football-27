@@ -1,19 +1,20 @@
-// WORLD FOOTBALL 27 - PRIME Match Management, Rules & Dividida Physics Engine
-// Regras completas: Dividida com espirro lateral real, Carrinho, Faltas, Pênaltis, Laterais,
-// Escanteios, Tiros de Meta, Pausa/Retomada, 1º/2º Tempo e Troca Contextual Ataque/Defesa
+// SOCCER STARS 2027 - PRIME Match Rules, Referee, Cards, Substitutions, Penalties & Dividida Engine
+// Preserva toda a física da Dividida e adiciona: Juiz 3D, Cartão Amarelo/Vermelho (2 amarelos = expulsão + 1 rodada suspenso),
+// Substituições em jogo, Disputa de Pênaltis (com piada do Cartão de Crédito!) e suporte 2 Players
 
 (function (globalScope) {
   const THREE_REF = typeof THREE !== 'undefined' ? THREE : globalScope.THREE;
 
   class MatchManager {
-    constructor(scene, ball, teamsDb = null) {
+    constructor(scene, ball, teamsDb = null, profileManager = null) {
       this.scene = scene;
       this.ball = ball;
       this.teamsDb = teamsDb || (typeof TEAMS_DATABASE !== 'undefined' ? TEAMS_DATABASE : globalScope.TEAMS_DATABASE);
+      this.profileManager = profileManager;
 
       this.scoreA = 0;
       this.scoreB = 0;
-      this.matchTime = 0; // segundos simulados (0..5400 => 0..90 min)
+      this.matchTime = 0;
       this.half = 1;
       this.isPlaying = true;
       this.isPaused = false;
@@ -22,30 +23,63 @@
       this.celebrationTimer = 0;
       this.eventBannerTimer = 0;
 
-      // Controle de abordagem automática quando aperta DIVIDIDA longe do adversário
-      this.pendingTackleApproach = null; // { tackler, target, isSlide, timer }
+      // Modo de jogo e torneio
+      this.isTwoPlayer = false;
+      this.isKnockout = false;
+      this.activeTournamentMatchId = null;
 
-      // Clubes ativos (Padrão: Flamengo vs Real Madrid)
+      // Árbitro 3D e histórico disciplinar
+      const RefClass = (typeof Referee !== 'undefined' ? Referee : globalScope.Referee);
+      this.referee = (this.scene && RefClass) ? new RefClass(this.scene) : null;
+      this.cardOverlayTimer = 0;
+
+      // Disputa de Pênaltis
+      this.penaltyMode = false;
+      this.penaltyState = {
+        active: false,
+        turnTeam: 0, // 0 = Casa, 1 = Fora
+        kicksA: [],
+        kicksB: [],
+        scoreA: 0,
+        scoreB: 0,
+        round: 1,
+        waitingNext: false
+      };
+
+      // Abordagem automática da Dividida
+      this.pendingTackleApproach = null;
+
       this.homeTeamKey = 'flamengo';
       this.awayTeamKey = 'realmadrid';
 
       this.teamA = [];
       this.teamB = [];
+      this.benchA = [];
+      this.benchB = [];
+      this.subsUsedA = 0;
+      this.subsUsedB = 0;
+
       this.controlledPlayer = null;
+      this.controlledPlayerB = null;
       this.lastUiMode = null;
 
       this.initTeams();
       this.initRadar();
     }
 
-    loadTeams(homeKey, awayKey) {
+    loadTeams(homeKey, awayKey, options = {}) {
       this.homeTeamKey = homeKey;
       this.awayTeamKey = awayKey;
+      this.isTwoPlayer = !!options.isTwoPlayer;
+      this.isKnockout = !!options.isKnockout;
+      this.activeTournamentMatchId = options.tournamentMatchId || null;
 
       this.teamA.forEach(p => p.destroy());
       this.teamB.forEach(p => p.destroy());
       this.teamA = [];
       this.teamB = [];
+      this.subsUsedA = 0;
+      this.subsUsedB = 0;
 
       this.scoreA = 0;
       this.scoreB = 0;
@@ -54,6 +88,8 @@
       this.isMatchOver = false;
       this.isPaused = false;
       this.isPlaying = true;
+      this.penaltyMode = false;
+      this.penaltyState.active = false;
       this.pendingTackleApproach = null;
 
       if (typeof document !== 'undefined') {
@@ -61,18 +97,25 @@
         const scoreBEl = document.getElementById('score-b');
         const halfEl = document.getElementById('match-half');
         const ftModal = document.getElementById('fulltime-modal');
+        const penModal = document.getElementById('penalty-modal');
         if (scoreAEl) scoreAEl.textContent = '0';
         if (scoreBEl) scoreBEl.textContent = '0';
         if (halfEl) halfEl.textContent = '1ºT';
         if (ftModal) ftModal.style.display = 'none';
+        if (penModal) penModal.style.display = 'none';
       }
 
+      // Consome suspensões antigas após escalar
       this.initTeams();
+      if (this.profileManager) {
+        this.profileManager.consumeSuspensionsForTeam(this.homeTeamKey);
+        this.profileManager.consumeSuspensionsForTeam(this.awayTeamKey);
+      }
 
       const home = this.teamsDb[this.homeTeamKey];
       const away = this.teamsDb[this.awayTeamKey];
       if (typeof window !== 'undefined' && window.AudioManager && home && away) {
-        window.AudioManager.narrate(`Começa o jogão! ${home.name} contra ${away.name}! Haja coração, torcedor!`);
+        window.AudioManager.narrate(`Começa o jogão no Soccer Stars 2027! ${home.name} contra ${away.name}!`);
       }
 
       this.resetKickoff();
@@ -81,6 +124,9 @@
     initTeams() {
       const homeData = this.teamsDb[this.homeTeamKey] || this.teamsDb.flamengo;
       const awayData = this.teamsDb[this.awayTeamKey] || this.teamsDb.realmadrid;
+
+      this.benchA = (homeData.subs || []).map(s => ({ ...s, used: false }));
+      this.benchB = (awayData.subs || []).map(s => ({ ...s, used: false }));
 
       if (typeof document !== 'undefined') {
         const nameA = document.getElementById('team-name-a');
@@ -95,30 +141,48 @@
 
       const PlayerClass = typeof Player !== 'undefined' ? Player : globalScope.Player;
 
-      homeData.roster.forEach(p => {
-        const pl = new PlayerClass(this.scene, {
-          ...p,
-          teamId: 0,
-          teamData: homeData
+      const buildSide = (teamData, teamKey, teamId, bench, targetArray) => {
+        teamData.roster.forEach(p => {
+          let config = { ...p };
+          // Verifica se o titular está suspenso por cartão vermelho na rodada anterior
+          if (this.profileManager && this.profileManager.isSuspended(teamKey, p.name)) {
+            const replacement = bench.find(b => !b.used);
+            if (replacement) {
+              replacement.used = true;
+              config = { ...config, name: replacement.name, number: replacement.number, speed: replacement.speed, shooting: replacement.shooting };
+              this.showEventBanner(`🟥 ${p.name} suspenso! Entrou ${replacement.name}!`, 3.0);
+            }
+          }
+          // Time B joga do lado direito (X positivo) virado para a esquerda
+          const xPos = teamId === 0 ? -Math.abs(config.x) : Math.abs(config.x);
+          const zPos = teamId === 0 ? config.z : -config.z;
+          const pl = new PlayerClass(this.scene, {
+            ...config,
+            x: xPos,
+            z: zPos,
+            teamId,
+            teamData
+          });
+          targetArray.push(pl);
         });
-        this.teamA.push(pl);
-      });
+      };
 
-      awayData.roster.forEach(p => {
-        const pl = new PlayerClass(this.scene, {
-          ...p,
-          teamId: 1,
-          teamData: awayData
-        });
-        this.teamB.push(pl);
-      });
+      buildSide(homeData, this.homeTeamKey, 0, this.benchA, this.teamA);
+      buildSide(awayData, this.awayTeamKey, 1, this.benchB, this.teamB);
 
-      const starIdx = homeData.roster.findIndex(r => r.isStar);
-      this.selectControlledPlayer(this.teamA[starIdx !== -1 ? starIdx : 6]);
+      const starIdxA = homeData.roster.findIndex(r => r.isStar);
+      this.selectControlledPlayer(this.teamA[starIdxA !== -1 ? starIdxA : 6]);
+
+      if (this.isTwoPlayer) {
+        const starIdxB = awayData.roster.findIndex(r => r.isStar);
+        this.selectControlledPlayerB(this.teamB[starIdxB !== -1 ? starIdxB : 6]);
+      } else {
+        this.controlledPlayerB = null;
+      }
     }
 
     selectControlledPlayer(player) {
-      if (!player) return;
+      if (!player || player.isExpelled) return;
       if (this.controlledPlayer) {
         this.controlledPlayer.setControlled(false);
         this.controlledPlayer.setShielding(false);
@@ -137,11 +201,22 @@
       }
     }
 
-    switchPlayer() {
+    selectControlledPlayerB(player) {
+      if (!player || player.isExpelled) return;
+      if (this.controlledPlayerB) {
+        this.controlledPlayerB.setControlled(false);
+      }
+      this.controlledPlayerB = player;
+      this.controlledPlayerB.setControlled(true);
+    }
+
+    switchPlayer(teamId = 0) {
+      const team = teamId === 0 ? this.teamA : this.teamB;
+      const current = teamId === 0 ? this.controlledPlayer : this.controlledPlayerB;
       let closest = null;
       let minDist = 999;
-      for (const p of this.teamA) {
-        if (p.isGoalkeeper || p === this.controlledPlayer) continue;
+      for (const p of team) {
+        if (p.isGoalkeeper || p.isExpelled || p === current) continue;
         const d = p.position.distanceTo(this.ball.position);
         if (d < minDist) {
           minDist = d;
@@ -149,27 +224,66 @@
         }
       }
       if (closest) {
-        this.pendingTackleApproach = null;
-        this.selectControlledPlayer(closest);
+        if (teamId === 0) {
+          this.pendingTackleApproach = null;
+          this.selectControlledPlayer(closest);
+        } else {
+          this.selectControlledPlayerB(closest);
+        }
       }
     }
 
-    getMatchMode() {
+    // SUBSTITUIÇÃO DURANTE A PARTIDA
+    substitutePlayer(teamId, starterIndex, benchIndex) {
+      const team = teamId === 0 ? this.teamA : this.teamB;
+      const bench = teamId === 0 ? this.benchA : this.benchB;
+      const sub = bench[benchIndex];
+      const outPlayer = team[starterIndex];
+
+      if (!sub || sub.used || !outPlayer || outPlayer.isGoalkeeper || outPlayer.isExpelled) {
+        return { ok: false, message: 'Substituição indisponível.' };
+      }
+
+      const oldName = outPlayer.name;
+      sub.used = true;
+      outPlayer.name = sub.name;
+      outPlayer.number = sub.number;
+      outPlayer.stats.speed = sub.speed || 86;
+      outPlayer.stats.shooting = sub.shooting || 84;
+      outPlayer.stats.stamina = 100;
+      outPlayer.danceStyle = sub.dance || 'samba';
+      outPlayer.yellowCards = 0;
+
+      if (teamId === 0) this.subsUsedA++;
+      else this.subsUsedB++;
+
+      if (outPlayer === this.controlledPlayer) this.selectControlledPlayer(outPlayer);
+      this.showEventBanner(`🔄 SUBSTITUIÇÃO: Sai ${oldName} ➔ Entra ${sub.name}!`, 2.6);
+      if (typeof window !== 'undefined' && window.AudioManager) {
+        window.AudioManager.narrate(`Substituição! Sai ${oldName} e entra ${sub.name} com fôlego total!`);
+      }
+      return { ok: true, outName: oldName, inName: sub.name };
+    }
+
+    getMatchMode(teamId = 0) {
       if (this.ball.currentOwner) {
-        return this.ball.currentOwner.teamId === 0 ? 'attack' : 'defense';
+        return this.ball.currentOwner.teamId === teamId ? 'attack' : 'defense';
       }
-      // Quando a bola está solta, verifica qual time está mais próximo
-      let minA = 999;
-      let minB = 999;
-      for (const p of this.teamA) {
+      let minMine = 999;
+      let minOpp = 999;
+      const myTeam = teamId === 0 ? this.teamA : this.teamB;
+      const oppTeam = teamId === 0 ? this.teamB : this.teamA;
+      for (const p of myTeam) {
+        if (p.isExpelled) continue;
         const d = p.position.distanceTo(this.ball.position);
-        if (d < minA) minA = d;
+        if (d < minMine) minMine = d;
       }
-      for (const p of this.teamB) {
+      for (const p of oppTeam) {
+        if (p.isExpelled) continue;
         const d = p.position.distanceTo(this.ball.position);
-        if (d < minB) minB = d;
+        if (d < minOpp) minOpp = d;
       }
-      return minA <= minB + 1.2 ? 'attack' : 'defense';
+      return minMine <= minOpp + 1.2 ? 'attack' : 'defense';
     }
 
     togglePause() {
@@ -197,21 +311,85 @@
       }
     }
 
+    showRefereeCardUI(cardType, title, subtitle) {
+      this.cardOverlayTimer = 2.8;
+      if (typeof document !== 'undefined') {
+        const box = document.getElementById('referee-card-popup');
+        const badge = document.getElementById('referee-card-visual');
+        const tEl = document.getElementById('referee-card-title');
+        const sEl = document.getElementById('referee-card-sub');
+        if (box && badge && tEl && sEl) {
+          badge.className = 'ref-card-icon ' + cardType;
+          badge.textContent = cardType === 'red' ? '🟥' : (cardType === 'credit' ? '💳' : '🟨');
+          tEl.textContent = title;
+          sEl.textContent = subtitle;
+          box.classList.add('show');
+        }
+      }
+    }
+
     /**
-     * MECÂNICA DA DIVIDIDA (PRIORIDADE MÁXIMA):
-     * - Se o jogador estiver longe, aproxima automaticamente até entrar no alcance.
-     * - Ao executar no alcance, acerta a bola e a faz ESPIRRAR PARA O LADO (vetor lateral real).
-     * - Libera a posse, aplica trava na bola solta e atordoa brevemente o adversário.
-     * - Possui recarga (cooldown) e verificação de falta/pênalti quando contato é irregular.
+     * SISTEMA DISCIPLINAR DO ÁRBITRO:
+     * - Amarelo: 2º amarelo = expulsão imediata + 1 rodada suspenso!
+     * - Vermelho direto (falta grave): expulsão imediata + 1 rodada suspenso!
+     */
+    issueCard(player, severity = 'yellow') {
+      if (!player || player.isExpelled) return { card: 'none' };
+      const teamKey = player.teamId === 0 ? this.homeTeamKey : this.awayTeamKey;
+
+      if (severity === 'red') {
+        player.expel();
+        if (this.referee) this.referee.showCard('red', player.position);
+        if (this.profileManager) this.profileManager.addSuspension(teamKey, player.name);
+
+        if (player === this.controlledPlayer) this.switchPlayer(0);
+        if (player === this.controlledPlayerB) this.switchPlayer(1);
+
+        this.showRefereeCardUI('red', 'CARTÃO VERMELHO DIRETO!', `${player.name} EXPULSO por falta grave! (1 jogo suspenso)`);
+        this.showEventBanner(`🟥 VERMELHO DIRETO! ${player.name} EXPULSO!`, 3.0);
+        if (typeof window !== 'undefined' && window.AudioManager) {
+          window.AudioManager.narrate(`Cartão vermelho direto! ${player.name} está expulso de campo e suspenso do próximo jogo!`);
+        }
+        return { card: 'red', expelled: true, suspended: true };
+      }
+
+      // Cartão Amarelo
+      player.yellowCards += 1;
+      if (player.yellowCards >= 2) {
+        player.expel();
+        if (this.referee) this.referee.showCard('red', player.position);
+        if (this.profileManager) this.profileManager.addSuspension(teamKey, player.name);
+
+        if (player === this.controlledPlayer) this.switchPlayer(0);
+        if (player === this.controlledPlayerB) this.switchPlayer(1);
+
+        this.showRefereeCardUI('red', '2º AMARELO = EXPULSO!', `${player.name} levou 2 amarelos! Fora de campo e suspenso 1 rodada!`);
+        this.showEventBanner(`🟨🟥 EXPULSO! ${player.name} (2º Amarelo)!`, 3.0);
+        if (typeof window !== 'undefined' && window.AudioManager) {
+          window.AudioManager.narrate(`Segundo cartão amarelo! Vermelho para ${player.name}! Está expulso!`);
+        }
+        return { card: 'second_yellow_red', expelled: true, suspended: true };
+      }
+
+      if (this.referee) this.referee.showCard('yellow', player.position);
+      this.showRefereeCardUI('yellow', 'CARTÃO AMARELO!', `${player.name} foi advertido! Mais um e vai pro chuveiro!`);
+      this.showEventBanner(`🟨 CARTÃO AMARELO para ${player.name}!`, 2.4);
+      if (typeof window !== 'undefined' && window.AudioManager) {
+        window.AudioManager.narrate(`Cartão amarelo para ${player.name}!`);
+      }
+      return { card: 'yellow', expelled: false, yellowCount: player.yellowCards };
+    }
+
+    /**
+     * MECÂNICA DA DIVIDIDA (PRIORIDADE MÁXIMA - PRESERVADA E INTEGRADA COM ÁRBITRO)
      */
     executeStandingTackle(tackler) {
-      if (!tackler || tackler.tackleCooldown > 0 || tackler.isTackling || tackler.isStandingTackle) {
+      if (!tackler || tackler.isExpelled || tackler.tackleCooldown > 0 || tackler.isTackling || tackler.isStandingTackle) {
         return { executed: false, reason: 'cooldown' };
       }
 
       const carrier = this.ball.currentOwner;
       if (!carrier || carrier.teamId === tackler.teamId) {
-        // Se a bola está livre e próxima, apenas dá o bote tentando alcançá-la
         const distFree = tackler.position.distanceTo(this.ball.position);
         if (distFree <= 2.3) {
           tackler.performStandingTackle();
@@ -227,14 +405,8 @@
       const distToBall = tackler.position.distanceTo(this.ball.position);
       const effectiveDist = Math.min(distToCarrier, distToBall);
 
-      // Se estiver longe (entre 2.35m e 9.0m), aproxima o jogador do adversário
       if (effectiveDist > 2.35 && effectiveDist <= 9.0) {
-        this.pendingTackleApproach = {
-          tackler,
-          target: carrier,
-          isSlide: false,
-          timer: 0.9
-        };
+        this.pendingTackleApproach = { tackler, target: carrier, isSlide: false, timer: 0.9 };
         return { executed: false, approaching: true };
       }
 
@@ -243,29 +415,25 @@
         return { executed: true, hitBall: false, reason: 'too_far' };
       }
 
-      // Está no alcance! Executa animação e impacto real da dividida
       const started = tackler.performStandingTackle();
       if (!started) return { executed: false, reason: 'cooldown' };
 
-      // Verifica ângulo de ataque (por trás tem risco de falta, e se proteger bola reduz chance)
       const tacklerFwd = tackler.getForwardVector();
       const carrierFwd = carrier.getForwardVector();
-      const alignment = tacklerFwd.x * carrierFwd.x + tacklerFwd.z * carrierFwd.z; // > 0.65 = por trás
+      const alignment = tacklerFwd.x * carrierFwd.x + tacklerFwd.z * carrierFwd.z;
       const shieldingPenalty = carrier.isShielding ? 0.35 : 0.0;
       const foulChance = (alignment > 0.72 ? 0.16 : 0.03) + (shieldingPenalty * 0.15);
 
       if (Math.random() < foulChance) {
-        this.triggerFoul(tackler, carrier, false);
+        this.triggerFoul(tackler, carrier, false, alignment > 0.78);
         return { executed: true, foul: true };
       }
 
-      // Se o adversário estiver protegendo muito bem de frente, pode resistir raramente; caso contrário a bola espirra!
       if (carrier.isShielding && Math.random() < 0.28) {
         this.showEventBanner('🛡️ PROTEGEU A BOLA!', 1.2);
         return { executed: true, hitBall: false, shielded: true };
       }
 
-      // BOLA ESPIRRA PARA O LADO!
       const spill = this.ball.spillLateral(tackler, carrier, false);
       carrier.stunTimer = 0.65;
       carrier.setShielding(false);
@@ -279,12 +447,8 @@
       };
     }
 
-    /**
-     * CARRINHO (SLIDE TACKLE):
-     * Maior alcance de deslize, anima o carrinho, espirra a bola com mais força, porém maior risco de falta.
-     */
     executeSlideTackle(tackler) {
-      if (!tackler || tackler.tackleCooldown > 0 || tackler.isTackling || tackler.isStandingTackle) {
+      if (!tackler || tackler.isExpelled || tackler.tackleCooldown > 0 || tackler.isTackling || tackler.isStandingTackle) {
         return { executed: false, reason: 'cooldown' };
       }
 
@@ -303,8 +467,8 @@
           const carrierFwd = carrier.getForwardVector();
           const fromBehind = (tacklerFwd.x * carrierFwd.x + tacklerFwd.z * carrierFwd.z) > 0.65;
 
-          if (Math.random() < (fromBehind ? 0.35 : 0.12)) {
-            this.triggerFoul(tackler, carrier, true);
+          if (Math.random() < (fromBehind ? 0.38 : 0.12)) {
+            this.triggerFoul(tackler, carrier, true, fromBehind);
             return { executed: true, foul: true };
           }
 
@@ -322,26 +486,32 @@
       return { executed: true, hitBall: false };
     }
 
-    triggerFoul(fouler, victim, isHard) {
+    triggerFoul(fouler, victim, isHard, fromBehind = false) {
       const foulX = victim.position.x;
       const foulZ = victim.position.z;
       const defendingGoalX = fouler.teamId === 0 ? -52.5 : 52.5;
-
-      // Verifica se foi dentro da grande área (Pênalti!)
       const insidePenaltyBox = Math.abs(foulX - defendingGoalX) <= 16.5 && Math.abs(foulZ) <= 20.15;
 
       if (typeof window !== 'undefined' && window.AudioManager) {
         window.AudioManager.playWhistle('long');
       }
 
+      // Falta grave (carrinho violento por trás ou falta dura impedindo chance clara) = Vermelho Direto!
+      if ((isHard && fromBehind) || (insidePenaltyBox && isHard)) {
+        this.issueCard(fouler, 'red');
+      } else if (isHard || fromBehind || Math.random() < 0.55) {
+        this.issueCard(fouler, 'yellow');
+      }
+
       const attackingTeam = victim.teamId;
-      const taker = attackingTeam === 0 ? (this.teamA[6] || this.teamA[5]) : (this.teamB[6] || this.teamB[5]);
+      const teamArr = attackingTeam === 0 ? this.teamA : this.teamB;
+      const taker = teamArr.find(p => !p.isGoalkeeper && !p.isExpelled) || teamArr[0];
 
       if (insidePenaltyBox) {
         const penX = defendingGoalX + (fouler.teamId === 0 ? 11.0 : -11.0);
-        this.setupSetPiece('PÊNALTI!', attackingTeam, taker, penX, 0, true);
+        this.setupSetPiece('⚽ PÊNALTI MARCADO!', attackingTeam, taker, penX, 0, true);
       } else {
-        this.setupSetPiece(isHard ? '🟨 FALTA DURA!' : '⚠️ FALTA MARCADA!', attackingTeam, taker, foulX, foulZ, false);
+        this.setupSetPiece(isHard ? '⚠️ FALTA GRAVE!' : '⚠️ FALTA MARCADA!', attackingTeam, taker, foulX, foulZ, false);
       }
     }
 
@@ -349,18 +519,16 @@
       this.ball.reset(x, z);
       this.showEventBanner(label, 2.2);
 
-      // Posiciona cobrador na bola e afasta marcadores
-      if (taker) {
+      if (taker && !taker.isExpelled) {
         taker.position.set(x + (teamId === 0 ? -0.9 : 0.9), 0, z);
         taker.velocity.set(0, 0, 0);
         this.ball.setOwner(taker);
         if (teamId === 0) this.selectControlledPlayer(taker);
       }
 
-      // Afasta adversários pelo menos 9.15m na cobrança
       const opponents = teamId === 0 ? this.teamB : this.teamA;
       for (const opp of opponents) {
-        if (opp.isGoalkeeper) continue;
+        if (opp.isGoalkeeper || opp.isExpelled) continue;
         const d = opp.position.distanceTo(this.ball.position);
         if (d < 9.15) {
           const awayX = teamId === 0 ? 1 : -1;
@@ -369,22 +537,170 @@
       }
 
       if (typeof window !== 'undefined' && window.AudioManager) {
-        window.AudioManager.narrate(isPenalty ? 'Pênalti marcado! Atenção para a cobrança!' : label);
+        window.AudioManager.narrate(isPenalty ? 'Pênalti! O juiz apontou para a marca da cal!' : label);
+      }
+    }
+
+    // ====================================================
+    // DISPUTA DE PÊNALTIS + PIADA DO CARTÃO DE CRÉDITO! 💳😂
+    // ====================================================
+    startPenaltyShootout(onComplete = null) {
+      this.penaltyMode = true;
+      this.isPaused = true;
+      this.penaltyState = {
+        active: true,
+        turnTeam: 0,
+        kicksA: [],
+        kicksB: [],
+        scoreA: 0,
+        scoreB: 0,
+        round: 1,
+        waitingNext: false,
+        onComplete
+      };
+
+      // O juiz mostra o CARTÃO DE CRÉDITO!
+      if (this.referee) this.referee.showCard('credit', new THREE_REF.Vector3(0, 0, 0));
+      this.showRefereeCardUI(
+        'credit',
+        'EMPATOU?! CARTÃO DE CRÉDITO! 💳😂',
+        'O juiz puxou o Cartão de Crédito! Vai ter que pagar a fatura nos PÊNALTIS!'
+      );
+      if (typeof window !== 'undefined' && window.AudioManager) {
+        window.AudioManager.playWhistle('triple');
+        window.AudioManager.narrate('Empatou! O juiz puxou o cartão de crédito! Vai ter que pagar na disputa de pênaltis!');
+      }
+
+      if (typeof document !== 'undefined') {
+        const modal = document.getElementById('penalty-modal');
+        if (modal) {
+          modal.style.display = 'flex';
+          this.renderPenaltyUI();
+        }
+      }
+    }
+
+    takePenaltyKick(playerChoice, opponentChoice = null) {
+      if (!this.penaltyState.active) return null;
+      const st = this.penaltyState;
+
+      // Escolhas possíveis: 'left' | 'center' | 'right'
+      const dirs = ['left', 'center', 'right'];
+      const team = st.turnTeam;
+      const isUserShooting = (team === 0) || (team === 1 && this.isTwoPlayer);
+
+      const shotDir = isUserShooting ? playerChoice : dirs[Math.floor(Math.random() * 3)];
+      const keeperDive = opponentChoice || (team === 1 ? playerChoice : dirs[Math.floor(Math.random() * 3)]);
+
+      const isGoal = shotDir !== keeperDive || Math.random() < 0.22; // Chute forte no ângulo pode vencer mesmo se adivinhar!
+
+      if (team === 0) {
+        st.kicksA.push(isGoal ? '⚽' : '❌');
+        if (isGoal) st.scoreA++;
+      } else {
+        st.kicksB.push(isGoal ? '⚽' : '❌');
+        if (isGoal) st.scoreB++;
+      }
+
+      if (typeof window !== 'undefined' && window.AudioManager) {
+        if (isGoal) {
+          window.AudioManager.playGoalCheer();
+          window.AudioManager.narrate('Gooooool de pênalti! Cobrança perfeita!');
+        } else {
+          window.AudioManager.playPostHit();
+          window.AudioManager.narrate('Defendeeeeeu o goleiro! Que defesaça!');
+        }
+      }
+
+      // Avança turno
+      if (st.turnTeam === 0) {
+        st.turnTeam = 1;
+      } else {
+        st.turnTeam = 0;
+        st.round++;
+      }
+
+      // Verifica se já há vencedor após 5 cobranças (ou antes por impossibilidade matemática)
+      const kicksTakenA = st.kicksA.length;
+      const kicksTakenB = st.kicksB.length;
+      const diff = Math.abs(st.scoreA - st.scoreB);
+      let finished = false;
+
+      if (kicksTakenA >= 5 && kicksTakenB >= 5 && kicksTakenA === kicksTakenB && st.scoreA !== st.scoreB) {
+        finished = true;
+      } else if (kicksTakenA <= 5 && kicksTakenB <= 5) {
+        const remA = 5 - kicksTakenA;
+        const remB = 5 - kicksTakenB;
+        if (st.scoreA > st.scoreB + remB || st.scoreB > st.scoreA + remA) {
+          finished = true;
+        }
+      }
+
+      if (finished) {
+        st.active = false;
+        this.penaltyMode = false;
+        const winnerTeam = st.scoreA > st.scoreB ? 0 : 1;
+        this.renderPenaltyUI(isGoal ? '⚽ GOOOL!' : '🧤 DEFENDEU!', winnerTeam);
+        this.finishMatch(st.scoreA, st.scoreB);
+        return { isGoal, finished: true, winnerTeam, scoreA: st.scoreA, scoreB: st.scoreB };
+      }
+
+      this.renderPenaltyUI(isGoal ? '⚽ GOOOL NA REDE!' : '🧤 DEFESA DO GOLEIRO!');
+      return { isGoal, finished: false, scoreA: st.scoreA, scoreB: st.scoreB };
+    }
+
+    renderPenaltyUI(statusMsg = 'Escolha o canto para bater ou defender!', winnerTeam = null) {
+      if (typeof document === 'undefined') return;
+      const home = this.teamsDb[this.homeTeamKey];
+      const away = this.teamsDb[this.awayTeamKey];
+      const st = this.penaltyState;
+
+      const scoreEl = document.getElementById('pen-scoreboard');
+      const kicksAEl = document.getElementById('pen-kicks-a');
+      const kicksBEl = document.getElementById('pen-kicks-b');
+      const msgEl = document.getElementById('pen-status-msg');
+      const btnsEl = document.getElementById('pen-action-buttons');
+
+      if (scoreEl && home && away) {
+        scoreEl.textContent = `${home.shortName} ${st.scoreA} x ${st.scoreB} ${away.shortName}`;
+      }
+      if (kicksAEl) kicksAEl.textContent = st.kicksA.join(' ') || '—';
+      if (kicksBEl) kicksBEl.textContent = st.kicksB.join(' ') || '—';
+      if (msgEl) {
+        if (winnerTeam !== null) {
+          const winName = winnerTeam === 0 ? home.name : away.name;
+          msgEl.textContent = `🏆 VITÓRIA DO ${winName.toUpperCase()} NOS PÊNALTIS!`;
+        } else {
+          const turnLabel = st.turnTeam === 0 ? `VEZ DE BATER: ${home.shortName}` : `VEZ DE DEFENDER: ${home.shortName}`;
+          msgEl.textContent = `${statusMsg} | ${turnLabel}`;
+        }
+      }
+      if (btnsEl) {
+        btnsEl.style.display = winnerTeam !== null ? 'none' : 'flex';
       }
     }
 
     initRadar() {
       if (typeof document === 'undefined') return;
       this.radarCanvas = document.getElementById('radar-canvas');
-      if (this.radarCanvas) {
-        this.radarCtx = this.radarCanvas.getContext('2d');
-      }
+      if (this.radarCanvas) this.radarCtx = this.radarCanvas.getContext('2d');
     }
 
     update(dt) {
-      if (!this.isPlaying || this.isPaused || this.isMatchOver) return;
+      if (this.cardOverlayTimer > 0) {
+        this.cardOverlayTimer -= dt;
+        if (this.cardOverlayTimer <= 0 && typeof document !== 'undefined') {
+          const box = document.getElementById('referee-card-popup');
+          if (box) box.classList.remove('show');
+        }
+      }
 
-      // Esconde banner de evento após duração
+      if (this.referee) {
+        this.referee.update(dt, this.ball.position);
+      }
+
+      if (!this.isPlaying || this.isPaused || this.isMatchOver || this.penaltyMode) return;
+
       if (this.eventBannerTimer > 0) {
         this.eventBannerTimer -= dt;
         if (this.eventBannerTimer <= 0 && typeof document !== 'undefined') {
@@ -393,7 +709,6 @@
         }
       }
 
-      // Processa abordagem automática de DIVIDIDA se o jogador clicou um pouco longe
       if (this.pendingTackleApproach) {
         const req = this.pendingTackleApproach;
         req.timer -= dt;
@@ -413,7 +728,6 @@
         }
       }
 
-      // Cronômetro oficial (1º e 2º tempos)
       if (!this.isGoalCelebration) {
         this.matchTime += dt * 18;
         const totalMinutes = Math.min(90, Math.floor(this.matchTime / 60));
@@ -442,20 +756,15 @@
 
       if (this.controlledPlayer && typeof document !== 'undefined') {
         const stamFill = document.getElementById('stamina-fill');
-        if (stamFill) {
-          stamFill.style.width = this.controlledPlayer.stats.stamina + '%';
-        }
+        if (stamFill) stamFill.style.width = this.controlledPlayer.stats.stamina + '%';
       }
 
       if (this.isGoalCelebration) {
         this.celebrationTimer -= dt;
-        if (this.celebrationTimer <= 0) {
-          this.resetKickoff();
-        }
+        if (this.celebrationTimer <= 0) this.resetKickoff();
         return;
       }
 
-      // 1. Detecção de Gol
       if (!this.ball.isInGoal) {
         if (this.ball.position.x > 52.5 && Math.abs(this.ball.position.z) < 3.66 && this.ball.position.y < 2.44) {
           this.onGoal(0, this.ball.lastOwner || this.controlledPlayer);
@@ -466,15 +775,9 @@
         }
       }
 
-      // 2. Detecção de Linhas (Lateral, Escanteio, Tiro de Meta)
       this.checkOutOfBounds();
-
-      // 3. Disputa de Posse (obedecendo trava de bola solta após dividida)
       this.checkBallPossession();
-
-      // 4. Atualiza botões contextuais Ataque / Defesa na tela
       this.syncContextualUI();
-
       this.renderRadar();
     }
 
@@ -486,29 +789,27 @@
       const lastTeam = this.ball.lastTouchTeam !== null ? this.ball.lastTouchTeam : 0;
       const restartingTeam = 1 - lastTeam;
 
-      // Lateral (Linha lateral Z > 34 ou Z < -34)
       if (Math.abs(z) > 34.4) {
         const clampedX = Math.max(-50, Math.min(50, x));
         const edgeZ = z > 0 ? 33.4 : -33.4;
-        const taker = restartingTeam === 0 ? this.teamA[2] : this.teamB[2];
+        const teamArr = restartingTeam === 0 ? this.teamA : this.teamB;
+        const taker = teamArr[2] && !teamArr[2].isExpelled ? teamArr[2] : teamArr.find(p => !p.isExpelled);
         this.setupSetPiece('🚩 LATERAL!', restartingTeam, taker, clampedX, edgeZ, false);
         return;
       }
 
-      // Linha de fundo (X > 52.5 ou X < -52.5 fora da meta)
       if (x > 52.8 || x < -52.8) {
         const isRightSide = x > 0;
         const defendingTeam = isRightSide ? 1 : 0;
 
         if (lastTeam === defendingTeam) {
-          // Escanteio!
           const attackingTeam = 1 - defendingTeam;
           const cornerX = isRightSide ? 51.8 : -51.8;
           const cornerZ = z >= 0 ? 33.2 : -33.2;
-          const taker = attackingTeam === 0 ? this.teamA[5] : this.teamB[5];
+          const teamArr = attackingTeam === 0 ? this.teamA : this.teamB;
+          const taker = teamArr.find(p => !p.isGoalkeeper && !p.isExpelled) || teamArr[0];
           this.setupSetPiece('🚩 ESCANTEIO!', attackingTeam, taker, cornerX, cornerZ, false);
         } else {
-          // Tiro de Meta!
           const gk = defendingTeam === 0 ? this.teamA[0] : this.teamB[0];
           const gkX = isRightSide ? 48.0 : -48.0;
           this.setupSetPiece('🧤 TIRO DE META!', defendingTeam, gk, gkX, 0, false);
@@ -517,14 +818,14 @@
     }
 
     checkBallPossession() {
-      if (this.isGoalCelebration) return;
-      if (this.ball.currentOwner) return; // Posse só muda se a bola ficar livre (via passe, chute ou dividida!)
+      if (this.isGoalCelebration || this.ball.currentOwner) return;
 
       const allPlayers = [...this.teamA, ...this.teamB];
       let closest = null;
       let minDist = 999;
 
       for (const p of allPlayers) {
+        if (p.isExpelled) continue;
         if (!this.ball.canBeClaimedBy(p)) continue;
         const d = p.position.distanceTo(this.ball.position);
         if (d < minDist) {
@@ -537,13 +838,17 @@
         this.ball.setOwner(closest);
         if (closest.teamId === 0 && this.controlledPlayer !== closest) {
           this.selectControlledPlayer(closest);
+        } else if (closest.teamId === 1 && this.isTwoPlayer && this.controlledPlayerB !== closest) {
+          this.selectControlledPlayerB(closest);
         }
       }
     }
 
     syncContextualUI() {
       if (typeof document === 'undefined') return;
-      const mode = this.getMatchMode();
+      // No modo 2P Guest, o Player 2 controla o Time B (teamId = 1)
+      const myTeamId = (typeof window !== 'undefined' && window.NetworkManager && window.NetworkManager.role === 'guest') ? 1 : 0;
+      const mode = this.getMatchMode(myTeamId);
       if (mode === this.lastUiMode) return;
       this.lastUiMode = mode;
 
@@ -568,7 +873,10 @@
       const awayData = this.teamsDb[this.awayTeamKey];
       const scoringClub = scoringTeam === 0 ? homeData : awayData;
 
-      if (scorer) scorer.performCelebration();
+      if (scorer) {
+        const dances = ['samba', 'siuuu', 'robot', 'griddy', 'airplane', 'heart'];
+        scorer.performCelebration(scorer.danceStyle || dances[Math.floor(Math.random() * dances.length)]);
+      }
 
       if (scoringTeam === 0) {
         this.scoreA++;
@@ -584,6 +892,11 @@
         }
       }
 
+      // Dispara fogos/confetes 3D coloridos no estádio!
+      if (typeof window !== 'undefined' && window.Game && window.Game.stadium) {
+        window.Game.stadium.triggerGoalFireworks(scoringTeam === 0 ? 50 : -50, 0);
+      }
+
       if (typeof document !== 'undefined') {
         const goalBanner = document.getElementById('goal-banner');
         const scorerEl = document.getElementById('goal-scorer');
@@ -591,7 +904,7 @@
           goalBanner.classList.add('show');
           if (scorerEl) {
             const scorerName = scorer ? scorer.name.toUpperCase() : 'CRAQUE';
-            scorerEl.textContent = `GOL DO ${scoringClub.name.toUpperCase()}! ${scorerName}! ⚽🔥`;
+            scorerEl.textContent = `💃 GOLAÇO DO ${scoringClub.name.toUpperCase()}! ${scorerName}! ⚽🎉`;
           }
         }
       }
@@ -600,26 +913,69 @@
         window.AudioManager.playWhistle('long');
         window.AudioManager.playGoalCheer();
         const scorerName = scorer ? scorer.name : 'do camisa 10';
-        window.AudioManager.narrate(`É gol! Goooool do ${scoringClub.name}! Golaço espetacular de ${scorerName}! Que pintura!`);
+        window.AudioManager.narrate(`É gol! Goooool do ${scoringClub.name}! Dancinha comemorativa de ${scorerName}!`);
       }
     }
 
     endMatch() {
+      // Se for mata-mata e empatou, chama Disputa de Pênaltis com o Cartão de Crédito do Juiz!
+      if (this.isKnockout && this.scoreA === this.scoreB) {
+        this.startPenaltyShootout();
+        return;
+      }
+      this.finishMatch(null, null);
+    }
+
+    finishMatch(penA = null, penB = null) {
       this.isMatchOver = true;
       this.isPlaying = false;
+
       if (typeof window !== 'undefined' && window.AudioManager) {
         window.AudioManager.playWhistle('triple');
-        window.AudioManager.narrate(`Fim de jogo! Placar final: ${this.scoreA} a ${this.scoreB}!`);
       }
+
+      // Salva resultado e concede CARDS por vitórias e gols!
+      let rewards = { p1CardsEarned: 0, p2CardsEarned: 0 };
+      if (this.profileManager) {
+        const home = this.teamsDb[this.homeTeamKey];
+        const away = this.teamsDb[this.awayTeamKey];
+        const finalA = penA !== null ? (penA > penB ? this.scoreA + 1 : this.scoreA) : this.scoreA;
+        const finalB = penB !== null ? (penB > penA ? this.scoreB + 1 : this.scoreB) : this.scoreB;
+        rewards = this.profileManager.recordMatchResult({
+          homeName: this.profileManager.getProfile('p1').name,
+          awayName: this.isTwoPlayer ? this.profileManager.getProfile('p2').name : 'IA',
+          homeTeam: home ? home.name : this.homeTeamKey,
+          awayTeam: away ? away.name : this.awayTeamKey,
+          scoreA: finalA,
+          scoreB: finalB,
+          mode: this.isTwoPlayer ? '2P' : '1P'
+        });
+      }
+
       if (typeof document !== 'undefined') {
         const ftModal = document.getElementById('fulltime-modal');
         const ftScore = document.getElementById('fulltime-score');
+        const ftCards = document.getElementById('fulltime-cards-earned');
         const homeData = this.teamsDb[this.homeTeamKey];
         const awayData = this.teamsDb[this.awayTeamKey];
         if (ftScore && homeData && awayData) {
-          ftScore.textContent = `${homeData.shortName} ${this.scoreA} x ${this.scoreB} ${awayData.shortName}`;
+          const penText = penA !== null ? ` (Pên: ${penA} x ${penB})` : '';
+          ftScore.textContent = `${homeData.shortName} ${this.scoreA} x ${this.scoreB} ${awayData.shortName}${penText}`;
+        }
+        if (ftCards) {
+          ftCards.textContent = `🃏 Você ganhou +${rewards.p1CardsEarned} CARDS para o Mercado!`;
         }
         if (ftModal) ftModal.style.display = 'flex';
+      }
+
+      if (typeof window !== 'undefined' && typeof window.onMatchFinishedCallback === 'function') {
+        window.onMatchFinishedCallback({
+          matchId: this.activeTournamentMatchId,
+          scoreA: this.scoreA,
+          scoreB: this.scoreB,
+          penA,
+          penB
+        });
       }
     }
 
@@ -633,27 +989,22 @@
         if (goalBanner) goalBanner.classList.remove('show');
       }
 
-      this.teamA.forEach(p => {
-        p.position.copy(p.homePos);
-        p.velocity.set(0, 0, 0);
-        p.stunTimer = 0;
-        p.tackleCooldown = 0;
-        p.isCelebrating = false;
-        p.setShielding(false);
-        p.setIntercepting(false);
-      });
+      const resetArr = (arr) => {
+        arr.forEach(p => {
+          if (p.isExpelled) return;
+          p.position.copy(p.homePos);
+          p.velocity.set(0, 0, 0);
+          p.stunTimer = 0;
+          p.tackleCooldown = 0;
+          p.isCelebrating = false;
+          p.setShielding(false);
+          p.setIntercepting(false);
+        });
+      };
+      resetArr(this.teamA);
+      resetArr(this.teamB);
 
-      this.teamB.forEach(p => {
-        p.position.copy(p.homePos);
-        p.velocity.set(0, 0, 0);
-        p.stunTimer = 0;
-        p.tackleCooldown = 0;
-        p.isCelebrating = false;
-        p.setShielding(false);
-        p.setIntercepting(false);
-      });
-
-      const kickoffPlayer = this.teamA[5] || this.teamA[1];
+      const kickoffPlayer = this.teamA.find(p => !p.isGoalkeeper && !p.isExpelled) || this.teamA[0];
       this.selectControlledPlayer(kickoffPlayer);
       if (kickoffPlayer) kickoffPlayer.position.set(-1.0, 0, 0);
 
@@ -669,10 +1020,10 @@
       const h = this.radarCanvas.height;
 
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = 'rgba(6, 15, 28, 0.82)';
+      ctx.fillStyle = 'rgba(10, 22, 42, 0.84)';
       ctx.fillRect(0, 0, w, h);
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
       ctx.lineWidth = 1;
       ctx.strokeRect(4, 4, w - 8, h - 8);
       ctx.beginPath();
@@ -689,21 +1040,23 @@
       const colorB = awayData ? '#' + awayData.colors.primary.toString(16).padStart(6, '0') : '#38bdf8';
 
       this.teamA.forEach(p => {
+        if (p.isExpelled) return;
         ctx.beginPath();
-        ctx.arc(toRadarX(p.position.x), toRadarY(p.position.z), p === this.controlledPlayer ? 3.8 : 2.6, 0, Math.PI * 2);
+        ctx.arc(toRadarX(p.position.x), toRadarY(p.position.z), p === this.controlledPlayer ? 4.0 : 2.7, 0, Math.PI * 2);
         ctx.fillStyle = p === this.controlledPlayer ? '#00ff88' : colorA;
         ctx.fill();
       });
 
       this.teamB.forEach(p => {
+        if (p.isExpelled) return;
         ctx.beginPath();
-        ctx.arc(toRadarX(p.position.x), toRadarY(p.position.z), 2.6, 0, Math.PI * 2);
-        ctx.fillStyle = colorB;
+        ctx.arc(toRadarX(p.position.x), toRadarY(p.position.z), p === this.controlledPlayerB ? 4.0 : 2.7, 0, Math.PI * 2);
+        ctx.fillStyle = p === this.controlledPlayerB ? '#facc15' : colorB;
         ctx.fill();
       });
 
       ctx.beginPath();
-      ctx.arc(toRadarX(this.ball.position.x), toRadarY(this.ball.position.z), 3.2, 0, Math.PI * 2);
+      ctx.arc(toRadarX(this.ball.position.x), toRadarY(this.ball.position.z), 3.3, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
       ctx.fill();
     }

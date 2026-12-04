@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>WORLD FOOTBALL 27 - MODO PRIME & POWER</title>
+  <title>Soccer Stars 2027 - Modo Power & Online</title>
   <meta name="theme-color" content="#00ff87">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,20 +12,31 @@
 </head>
 <body>
 
-  <!-- Toast de Notificação (Gamepad) -->
+  <!-- Toast de Notificação -->
   <div id="gamepad-toast">🎮 Controle Conectado!</div>
 
-  <!-- Banner de Velocidade do Super Chute (KM/H) -->
+  <!-- Banner de Velocidade do Super Chute -->
   <div id="shot-speed-banner">⚡ SUPER CHUTE: 126 KM/H!</div>
 
-  <!-- Banner de Eventos da Partida (Dividida, Falta, Lateral, Escanteio, Pênalti) -->
+  <!-- Banner de Eventos da Partida -->
   <div id="match-event-banner">💥 DIVIDIDA! BOLA SOLTA!</div>
+
+  <!-- Popup de Cartão do Árbitro (Amarelo / Vermelho / Cartão de Crédito nos Pênaltis!) -->
+  <div id="referee-card-popup">
+    <div id="referee-card-visual" class="ref-card-icon yellow">🟨</div>
+    <div class="ref-card-texts">
+      <div id="referee-card-title">CARTÃO AMARELO!</div>
+      <div id="referee-card-sub">Jogador advertido pelo árbitro!</div>
+    </div>
+  </div>
 
   <!-- Container da Cena 3D Three.js -->
   <div id="game-canvas-container"></div>
 
-  <!-- HUD SUPERIOR: Transmissão Oficial de TV -->
+  <!-- HUD SUPERIOR -->
   <header id="top-hud">
+    <div class="brand-pill">⚽ SOCCER STARS 2027</div>
+
     <div class="scoreboard">
       <div class="team-badge">
         <span class="flag" id="team-flag-a">🔴⚫</span>
@@ -48,35 +59,28 @@
       <span id="match-clock">00:00</span>
     </div>
 
-    <!-- Botão Seletor de Times (Champions League & Brasileirão) -->
-    <button class="hud-btn teams-btn" title="Escolher Times" onclick="openTeamsModal()">
-      <span>👕</span> TIMES
+    <div class="cards-hud-pill" title="Seus Cards para Comprar Jogadores" onclick="openHubModal('market')">
+      🃏 <span id="hud-cards-count">15</span>
+    </div>
+
+    <button class="hud-btn teams-btn" title="Ligas, Torneios, 2 Players Wi-Fi e Mercado" onclick="openHubModal('leagues')">
+      🏆 MENU / 2P
     </button>
 
-    <!-- Botão Abrir Pacotes Ultimate Team -->
-    <button class="hud-btn" title="Abrir Pacotes Ultimate" onclick="window.PackManager.openPack('ouro')">
-      🎁
+    <button class="hud-btn subs-btn" title="Substituições durante a partida" onclick="openSubsModal()">
+      🔄 SUBS
     </button>
 
-    <!-- Botão Pausar / Retomar -->
-    <button class="hud-btn" id="btn-pause" title="Pausar Partida (P / Esc)" onclick="togglePauseGame()">
-      ⏸️
-    </button>
-
-    <!-- Botão Alternar Som -->
-    <button class="hud-btn" id="btn-audio" title="Alternar Som" onclick="toggleAudio()">
-      🔊
-    </button>
-
-    <!-- Botão Ajuda / Comandos -->
-    <button class="hud-btn" title="Comandos e Controles" onclick="toggleHelpModal(true)">
-      ❓
-    </button>
+    <button class="hud-btn" title="Trocar Câmera" onclick="window.Game && window.Game.cycleCameraMode()">📷</button>
+    <button class="hud-btn" title="Abrir Pacotes" onclick="window.PackManager.openPack('ouro')">🎁</button>
+    <button class="hud-btn" id="btn-pause" title="Pausar (P / Esc)" onclick="togglePauseGame()">⏸️</button>
+    <button class="hud-btn" id="btn-audio" title="Alternar Som" onclick="toggleAudio()">🔊</button>
+    <button class="hud-btn" title="Comandos" onclick="toggleHelpModal(true)">❓</button>
   </header>
 
   <!-- HUD INFERIOR ESQUERDO: Card do Jogador Ativo -->
   <div id="player-card-hud">
-    <div class="player-avatar-mini">⚽</div>
+    <div class="player-avatar-mini">⭐</div>
     <div class="player-info-meta">
       <div class="player-name-row">
         <span id="hud-player-name">ARRASCAETA</span>
@@ -89,7 +93,7 @@
     </div>
   </div>
 
-  <!-- RADAR MINIMAP (Centro Inferior) -->
+  <!-- RADAR MINIMAP -->
   <div id="radar-container">
     <canvas id="radar-canvas" width="180" height="110"></canvas>
   </div>
@@ -99,47 +103,119 @@
     <div id="shot-power-fill"></div>
   </div>
 
-  <!-- BANNER DE GOL PRIME -->
+  <!-- BANNER DE GOL -->
   <div id="goal-banner">
     <div class="goal-title">G O O L ! ! !</div>
-    <div id="goal-scorer">GOL DO FLAMENGO! PEDRO! ⚽🔥</div>
+    <div id="goal-scorer">GOL DO FLAMENGO! ⚽🔥</div>
   </div>
 
-  <!-- CONTROLES SOBREPOSTOS AO CAMPO (PC / TABLET / ANDROID) -->
+  <!-- CONTROLES SOBREPOSTOS AO CAMPO (PC / TABLET / 2 CELULARES ANDROID) -->
   <div id="mobile-controls">
-    <!-- Lado Esquerdo: Analógico Virtual 360° -->
-    <div id="touch-joystick-zone" title="Analógico 360° (Arraste para mover)">
-      <div class="joystick-hint">🕹️ 360°</div>
+    <!-- Lado Esquerdo: Analógico Virtual 360° SEMPRE VISÍVEL E ULTRA RESPONSIVO -->
+    <div id="touch-joystick-zone" title="Mova o jogador em 360° (Toque ou arraste com o mouse!)">
+      <div id="joystick-fixed-pad">
+        <span class="joy-arrow up">▲</span>
+        <span class="joy-arrow down">▼</span>
+        <span class="joy-arrow left">◀</span>
+        <span class="joy-arrow right">▶</span>
+        <div class="joy-center-knob">⚽</div>
+      </div>
       <div id="touch-joystick-base"></div>
       <div id="touch-joystick-thumb"></div>
     </div>
 
-    <!-- Botão Trocar Rápido -->
     <button type="button" id="btn-switch" class="quick-switch-btn">🔄 TROCAR</button>
 
-    <!-- Lado Direito: Controles Contextuais de ATAQUE e DEFESA em posições consistentes -->
+    <!-- Lado Direito: Controles Contextuais ATAQUE e DEFESA + Comandos Extras -->
     <div id="touch-buttons-cluster">
       <div id="control-mode-badge" class="mode-badge attack">⚔️ ATAQUE</div>
 
-      <!-- MODO ATAQUE (6 botões essenciais + Power Shot) -->
+      <!-- MODO ATAQUE -->
       <div id="attack-buttons" class="contextual-group">
         <button type="button" class="touch-btn slot-top-left" id="btn-power-shot" title="Super Chute Power (E/C)">⚡ POWER</button>
         <button type="button" class="touch-btn slot-top" id="btn-shoot" title="Chute ao Gol (Espaço)">CHUTE</button>
+        <button type="button" class="touch-btn slot-upper-right" id="btn-through" title="Lançamento Longo (L)">LANÇAR</button>
         <button type="button" class="touch-btn slot-right" id="btn-sprint" title="Correr / Pique (Shift)">CORRER</button>
         <button type="button" class="touch-btn slot-bottom" id="btn-pass" title="Passe Curto (J/Enter)">PASSE</button>
-        <button type="button" class="touch-btn slot-left" id="btn-dribble" title="Drible / Finta (K/X)">DRIBLE</button>
-        <button type="button" class="touch-btn slot-upper-right" id="btn-through" title="Lançamento Longo (L/U)">LANÇAR</button>
-        <button type="button" class="touch-btn slot-lower-left" id="btn-protect" title="Proteger Bola (H/V)">PROTEGER</button>
+        <button type="button" class="touch-btn slot-left" id="btn-dribble" title="Drible / Finta (K)">DRIBLE</button>
+        <button type="button" class="touch-btn slot-lower-left" id="btn-protect" title="Proteger Bola (H)">PROTEGER</button>
+        <!-- Botões extras interativos -->
+        <button type="button" class="mini-action-btn pos-extra-1" id="btn-finesse" title="Chute Colocado (B)">🎯 CURVA</button>
+        <button type="button" class="mini-action-btn pos-extra-2" id="btn-skill" title="Finta Especial (F)">🌀 FINTA</button>
+        <button type="button" class="mini-action-btn pos-extra-3" id="btn-dance" title="Dancinha! (G)">💃 DANÇAR</button>
       </div>
 
-      <!-- MODO DEFESA (5 botões defensivos + Correr nas mesmas posições) -->
+      <!-- MODO DEFESA -->
       <div id="defense-buttons" class="contextual-group" style="display: none;">
         <button type="button" class="touch-btn slot-top" id="btn-dividida" title="Dividida / Desarme (Espaço)">DIVIDIDA</button>
+        <button type="button" class="touch-btn slot-upper-right" id="btn-intercept" title="Interceptar Passe (L)">INTERCEPTAR</button>
         <button type="button" class="touch-btn slot-right" id="btn-sprint-def" title="Correr / Pique (Shift)">CORRER</button>
         <button type="button" class="touch-btn slot-bottom" id="btn-pressure" title="Pressão no Portador (J/Enter)">PRESSÃO</button>
-        <button type="button" class="touch-btn slot-left" id="btn-slide-tackle" title="Carrinho (K/X)">CARRINHO</button>
-        <button type="button" class="touch-btn slot-upper-right" id="btn-intercept" title="Interceptar Passe (L/U)">INTERCEPTAR</button>
+        <button type="button" class="touch-btn slot-left" id="btn-slide-tackle" title="Carrinho (K)">CARRINHO</button>
         <button type="button" class="touch-btn slot-lower-left" id="btn-switch-def" title="Trocar Jogador (Q)">TROCAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUB CENTRAL SOCCER STARS 2027 (Ligas, Torneios, 2 Players Wi-Fi, Perfil/Mercado, Troféus) -->
+  <div id="hub-modal" class="overlay-modal" onclick="if(event.target === this) closeAllHubModals()">
+    <div class="hub-content">
+      <div class="hub-header">
+        <div class="teams-title">⚽ SOCCER STARS 2027 — CENTRAL PRIME</div>
+        <button class="hud-btn" onclick="closeAllHubModals()">✕</button>
+      </div>
+      <div class="hub-tabs-bar">
+        <button class="hub-tab-btn active" id="hub-tab-btn-leagues" onclick="renderHubTab('leagues')">🌍 Ligas & Calendário 26/27</button>
+        <button class="hub-tab-btn" id="hub-tab-btn-tournament" onclick="renderHubTab('tournament')">🏆 Torneios Mata-Mata</button>
+        <button class="hub-tab-btn" id="hub-tab-btn-multiplayer" onclick="renderHubTab('multiplayer')">📱 2 Celulares (Wi-Fi)</button>
+        <button class="hub-tab-btn" id="hub-tab-btn-market" onclick="renderHubTab('market')">🃏 Perfil & Mercado</button>
+        <button class="hub-tab-btn" id="hub-tab-btn-trophies" onclick="renderHubTab('trophies')">🥇 Taças & Salvos</button>
+      </div>
+      <div id="hub-body-content" class="hub-body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL DE SUBSTITUIÇÕES DURANTE A PARTIDA -->
+  <div id="subs-modal" class="overlay-modal" onclick="if(event.target === this){ this.style.display='none'; window.Game.match.setPaused(false); }">
+    <div class="help-content" style="max-width: 640px;">
+      <div class="help-title">🔄 SUBSTITUIÇÕES EM CAMPO</div>
+      <p style="color:#cbd5e1; font-size:0.86rem; margin-bottom:12px;">1. Selecione quem sai do campo • 2. Toque no reserva que entra com 100% de energia!</p>
+      <div class="subs-cols">
+        <div>
+          <strong style="color:#00ff88;">Em Campo (Titulares):</strong>
+          <div id="subs-starters-list" class="subs-list"></div>
+        </div>
+        <div>
+          <strong style="color:#facc15;">Banco de Reservas:</strong>
+          <div id="subs-bench-list" class="subs-list"></div>
+        </div>
+      </div>
+      <div style="text-align:right; margin-top:16px;">
+        <button class="btn-collect" onclick="document.getElementById('subs-modal').style.display='none'; window.Game.match.setPaused(false);">VOLTAR AO JOGO</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE DISPUTA DE PÊNALTIS (COM PIADA DO CARTÃO DE CRÉDITO!) -->
+  <div id="penalty-modal" class="overlay-modal">
+    <div class="help-content" style="text-align: center; max-width: 520px; border: 2px solid #facc15;">
+      <div class="help-title" style="color:#facc15;">💳😂 DISPUTA DE PÊNALTIS!</div>
+      <p style="color:#fef08a; font-size:0.9rem; margin-bottom:10px;">
+        O juiz puxou o <strong>CARTÃO DE CRÉDITO</strong> porque empatou! Agora vai ter que pagar nos pênaltis!
+      </p>
+      <div id="pen-scoreboard" style="font-family:'Teko',sans-serif; font-size:2.6rem; color:#00ff88;">FLA 0 x 0 RMA</div>
+      <div style="display:flex; justify-content:space-around; margin:10px 0; background:rgba(0,0,0,0.35); padding:10px; border-radius:12px;">
+        <div>Casa: <span id="pen-kicks-a">—</span></div>
+        <div>Fora: <span id="pen-kicks-b">—</span></div>
+      </div>
+      <div id="pen-status-msg" style="font-weight:800; color:#e2e8f0; margin-bottom:14px;">Escolha o canto!</div>
+      <div id="pen-action-buttons" style="display:flex; gap:10px; justify-content:center;">
+        <button class="btn-collect" onclick="window.Game.match.takePenaltyKick('left')">⬅️ ESQUERDA</button>
+        <button class="btn-collect" style="background:linear-gradient(135deg,#3b82f6,#1d4ed8);" onclick="window.Game.match.takePenaltyKick('center')">⬆️ CENTRO</button>
+        <button class="btn-collect" onclick="window.Game.match.takePenaltyKick('right')">➡️ DIREITA</button>
+      </div>
+      <div style="margin-top:16px;">
+        <button class="league-pill" onclick="document.getElementById('penalty-modal').style.display='none'; openHubModal('tournament');">🏆 VER CHAVEAMENTO DO TORNEIO</button>
       </div>
     </div>
   </div>
@@ -148,51 +224,25 @@
   <div id="pause-modal" class="overlay-modal">
     <div class="help-content" style="text-align: center; max-width: 400px;">
       <div class="help-title">⏸️ JOGO PAUSADO</div>
-      <p style="color: #cbd5e1; margin-bottom: 22px;">A partida está pausada. Escolha uma opção:</p>
-      <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="display: flex; flex-direction: column; gap: 12px; margin-top:16px;">
         <button class="btn-collect" onclick="togglePauseGame()">▶️ RETOMAR PARTIDA</button>
-        <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="togglePauseGame(); openTeamsModal();">👕 TROCAR TIMES</button>
-        <button class="btn-collect" style="background: linear-gradient(135deg, #f59e0b, #d97706);" onclick="togglePauseGame(); window.Game.match.resetKickoff();">🔄 REINICIAR PARTIDA</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="togglePauseGame(); openHubModal('leagues');">🏆 MENU / TROCAR TIMES</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #8b5cf6, #6d28d9);" onclick="togglePauseGame(); openSubsModal();">🔄 FAZER SUBSTITUIÇÃO</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #f59e0b, #d97706);" onclick="togglePauseGame(); window.Game.match.resetKickoff();">🔁 REINICIAR PARTIDA</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL DE FIM DE JOGO -->
   <div id="fulltime-modal" class="overlay-modal">
-    <div class="help-content" style="text-align: center; max-width: 440px;">
+    <div class="help-content" style="text-align: center; max-width: 460px;">
       <div class="help-title">🏆 FIM DE JOGO!</div>
-      <div id="fulltime-score" style="font-family: 'Teko', sans-serif; font-size: 3rem; color: #00ff88; margin: 12px 0;">FLA 0 x 0 RMA</div>
-      <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 18px;">
-        <button class="btn-collect" onclick="window.Game.match.loadTeams(window.Game.match.homeTeamKey, window.Game.match.awayTeamKey)">🔁 JOGAR NOVAMENTE</button>
-        <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="document.getElementById('fulltime-modal').style.display='none'; openTeamsModal();">👕 ESCOLHER OUTROS TIMES</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- MODAL DE SELEÇÃO DE TIMES (BRASILEIRÃO & CHAMPIONS LEAGUE) -->
-  <div id="teams-modal" onclick="if(event.target === this) closeTeamsModal()">
-    <div class="teams-content">
-      <div class="teams-header">
-        <div class="teams-title">🏆 SELEÇÃO DE CLUBES PRIME</div>
-        <button class="hud-btn" onclick="closeTeamsModal()">✕</button>
-      </div>
-
-      <div class="league-tabs">
-        <button class="league-tab-btn active" id="tab-brasileirao" onclick="switchLeagueTab('brasileirao')">
-          🇧🇷 Brasileirão Série A
-        </button>
-        <button class="league-tab-btn" id="tab-champions" onclick="switchLeagueTab('champions')">
-          ⭐ UEFA Champions League
-        </button>
-      </div>
-
-      <div class="teams-grid" id="teams-grid-container"></div>
-
-      <div class="teams-footer">
-        <div class="current-matchup" id="current-matchup-label">
-          PARTIDA: <strong>Flamengo (CASA)</strong> vs <strong>Real Madrid (FORA)</strong>
-        </div>
-        <button class="btn-collect" onclick="confirmTeamsMatch()">INICIAR CONFRONTO ⚽</button>
+      <div id="fulltime-score" style="font-family: 'Teko', sans-serif; font-size: 3rem; color: #00ff88; margin: 10px 0;">FLA 0 x 0 RMA</div>
+      <div id="fulltime-cards-earned" style="color:#facc15; font-weight:800; margin-bottom:16px;">🃏 +10 CARDS ganhos!</div>
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <button class="btn-collect" onclick="window.Game.match.loadTeams(window.Game.match.homeTeamKey, window.Game.match.awayTeamKey, { isTwoPlayer: window.Game.match.isTwoPlayer, isKnockout: window.Game.match.isKnockout })">🔁 JOGAR NOVAMENTE</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #f59e0b, #d97706);" onclick="document.getElementById('fulltime-modal').style.display='none'; openHubModal('tournament');">🏆 IR PARA O TORNEIO</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="document.getElementById('fulltime-modal').style.display='none'; openHubModal('market');">🃏 COMPRAR JOGADORES NO MERCADO</button>
       </div>
     </div>
   </div>
@@ -204,175 +254,55 @@
       <div>PACOTE OURO RARO</div>
       <div style="font-size: 0.85rem; color: #78350f; margin-top: 8px;">ABRINDO...</div>
     </div>
-
     <div class="card-reveal-container" id="card-reveal-container">
       <div id="opened-player-card"></div>
       <button class="btn-collect" onclick="window.PackManager.closeModal()">ADICIONAR AO MEU CLUBE 🏆</button>
     </div>
   </div>
 
-  <!-- MODAL DE AJUDA & CONTROLES -->
+  <!-- MODAL DE AJUDA -->
   <div id="help-modal" onclick="if(event.target === this) toggleHelpModal(false)">
     <div class="help-content">
-      <div class="help-title">🎮 COMANDOS PRIME (PC & ANDROID)</div>
+      <div class="help-title">🎮 COMANDOS SOCCER STARS 2027</div>
       <table class="controls-table">
-        <tr>
-          <td><span class="kbd">W A S D</span> / <span class="kbd">Setas</span></td>
-          <td>Movimentação 360° (ou use o analógico na esquerda)</td>
-        </tr>
-        <tr>
-          <td><span class="kbd prime">E</span> ou <span class="kbd prime">C</span></td>
-          <td><strong>⚡ SUPER CHUTE (POWER SHOT)</strong></td>
-        </tr>
-        <tr>
-          <td><span class="kbd">Espaço</span></td>
-          <td><strong>Ataque:</strong> Chute (segure) | <strong>Defesa:</strong> Dividida</td>
-        </tr>
-        <tr>
-          <td><span class="kbd">J</span> ou <span class="kbd">Enter</span></td>
-          <td><strong>Ataque:</strong> Passe Curto | <strong>Defesa:</strong> Pressão</td>
-        </tr>
-        <tr>
-          <td><span class="kbd">L</span> ou <span class="kbd">U</span></td>
-          <td><strong>Ataque:</strong> Lançamento | <strong>Defesa:</strong> Interceptar</td>
-        </tr>
-        <tr>
-          <td><span class="kbd">K</span> ou <span class="kbd">X</span></td>
-          <td><strong>Ataque:</strong> Drible | <strong>Defesa:</strong> Carrinho</td>
-        </tr>
-        <tr>
-          <td><span class="kbd">H</span> ou <span class="kbd">V</span></td>
-          <td><strong>Proteger Bola</strong> (Ataque)</td>
-        </tr>
-        <tr>
-          <td><span class="kbd">Shift</span> / <span class="kbd">Q</span> / <span class="kbd">P</span></td>
-          <td><strong>Correr</strong> / <strong>Trocar Jogador</strong> / <strong>Pausar</strong></td>
-        </tr>
+        <tr><td><span class="kbd">W A S D</span> / <span class="kbd">Setas</span></td><td><strong>Mover jogador 360°</strong> (ou arraste o círculo ⚽ na esquerda)</td></tr>
+        <tr><td><span class="kbd prime">E</span> ou <span class="kbd prime">C</span></td><td><strong>⚡ SUPER CHUTE (POWER SHOT)</strong></td></tr>
+        <tr><td><span class="kbd">Espaço</span></td><td><strong>Ataque:</strong> Chute | <strong>Defesa:</strong> Dividida (bola espirra pro lado!)</td></tr>
+        <tr><td><span class="kbd">J</span> ou <span class="kbd">Enter</span></td><td><strong>Ataque:</strong> Passe | <strong>Defesa:</strong> Pressão</td></tr>
+        <tr><td><span class="kbd">L</span> / <span class="kbd">K</span> / <span class="kbd">H</span></td><td>Lançar / Drible (Carrinho na defesa) / Proteger Bola</td></tr>
+        <tr><td><span class="kbd">B</span> / <span class="kbd">F</span> / <span class="kbd">G</span></td><td>Chute Colocado (Curva) / Finta / 💃 Dancinha!</td></tr>
+        <tr><td><span class="kbd">Shift</span> / <span class="kbd">Q</span> / <span class="kbd">P</span></td><td>Correr / Trocar Jogador / Pausar</td></tr>
       </table>
-
-      <div style="margin-top: 12px; font-size: 0.86rem; color: #94a3b8; line-height: 1.5;">
-        📱 <strong>Celular / Tablet / Mouse:</strong> Todos os botões ficam sobrepostos ao campo e mudam automaticamente entre <strong>ATAQUE</strong> e <strong>DEFESA</strong>!
-      </div>
-
-      <div style="margin-top: 18px; text-align: right;">
-        <button class="btn-collect" onclick="toggleHelpModal(false)">VOLTAR AO JOGO</button>
+      <div style="text-align: right;">
+        <button class="btn-collect" onclick="toggleHelpModal(false)">VOLTAR AO CAMPO ⚽</button>
       </div>
     </div>
   </div>
 
   <script>
-    let selectedHome = 'flamengo';
-    let selectedAway = 'realmadrid';
-    let currentLeagueTab = 'brasileirao';
-
     function toggleAudio() {
       if (window.AudioManager) {
         const isMuted = window.AudioManager.toggleMute();
         document.getElementById('btn-audio').textContent = isMuted ? '🔇' : '🔊';
       }
     }
-
     function togglePauseGame() {
       if (window.Game && window.Game.match) {
         const paused = window.Game.match.togglePause();
         document.getElementById('btn-pause').textContent = paused ? '▶️' : '⏸️';
       }
     }
-
     function toggleHelpModal(show) {
       document.getElementById('help-modal').style.display = show ? 'flex' : 'none';
     }
-
-    function openTeamsModal() {
-      renderTeamsGrid();
-      document.getElementById('teams-modal').style.display = 'flex';
-    }
-
-    function closeTeamsModal() {
-      document.getElementById('teams-modal').style.display = 'none';
-    }
-
-    function switchLeagueTab(tab) {
-      currentLeagueTab = tab;
-      document.getElementById('tab-brasileirao').className = tab === 'brasileirao' ? 'league-tab-btn active' : 'league-tab-btn';
-      document.getElementById('tab-champions').className = tab === 'champions' ? 'league-tab-btn active' : 'league-tab-btn';
-      renderTeamsGrid();
-    }
-
-    function renderTeamsGrid() {
-      const container = document.getElementById('teams-grid-container');
-      if (!container || !window.TEAMS_DATABASE) return;
-
-      container.innerHTML = '';
-      const filterLeague = currentLeagueTab === 'brasileirao' ? 'Brasileirão Série A' : 'UEFA Champions League';
-
-      for (const key in TEAMS_DATABASE) {
-        const t = TEAMS_DATABASE[key];
-        if (t.league !== filterLeague) continue;
-
-        const isHome = selectedHome === key;
-        const isAway = selectedAway === key;
-        const cardClass = 'team-card' + (isHome ? ' selected-home' : isAway ? ' selected-away' : '');
-
-        const card = document.createElement('div');
-        card.className = cardClass;
-        card.innerHTML = `
-          <div class="team-card-top">
-            <span class="team-card-flag">${t.flag}</span>
-            <span class="team-card-stars">⭐⭐⭐⭐⭐</span>
-          </div>
-          <div class="team-card-name">${t.name}</div>
-          <div class="team-card-league">${t.league}</div>
-          <div class="team-card-actions">
-            <button class="btn-select-side btn-select-home" onclick="selectSide('${key}', 'home')">
-              ${isHome ? '✓ MANDANTE' : 'MANDANTE'}
-            </button>
-            <button class="btn-select-side btn-select-away" onclick="selectSide('${key}', 'away')">
-              ${isAway ? '✓ VISITANTE' : 'VISITANTE'}
-            </button>
-          </div>
-        `;
-        container.appendChild(card);
-      }
-
-      updateMatchupLabel();
-    }
-
-    function selectSide(key, side) {
-      if (side === 'home') {
-        selectedHome = key;
-        if (selectedAway === key) {
-          selectedAway = key === 'flamengo' ? 'palmeiras' : 'flamengo';
-        }
-      } else {
-        selectedAway = key;
-        if (selectedHome === key) {
-          selectedHome = key === 'realmadrid' ? 'mancity' : 'realmadrid';
-        }
-      }
-      renderTeamsGrid();
-    }
-
-    function updateMatchupLabel() {
-      const label = document.getElementById('current-matchup-label');
-      const homeT = TEAMS_DATABASE[selectedHome];
-      const awayT = TEAMS_DATABASE[selectedAway];
-      if (label && homeT && awayT) {
-        label.innerHTML = `PARTIDA: <strong>${homeT.name} (CASA)</strong> vs <strong>${awayT.name} (FORA)</strong>`;
-      }
-    }
-
-    function confirmTeamsMatch() {
-      closeTeamsModal();
-      if (window.Game && window.Game.match) {
-        window.Game.match.loadTeams(selectedHome, selectedAway);
-      }
-    }
   </script>
 
-  <!-- Bibliotecas e Motores do Jogo -->
+  <!-- Motores do Soccer Stars 2027 -->
   <script src="js/libs/three.min.js"></script>
   <script src="js/engine/teams.js"></script>
+  <script src="js/engine/storage.js"></script>
+  <script src="js/engine/tournament.js"></script>
+  <script src="js/engine/network.js"></script>
   <script src="js/engine/audio.js"></script>
   <script src="js/engine/stadium.js"></script>
   <script src="js/engine/physics.js"></script>
@@ -381,6 +311,7 @@
   <script src="js/engine/controls.js"></script>
   <script src="js/engine/match.js"></script>
   <script src="js/engine/cards.js"></script>
+  <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

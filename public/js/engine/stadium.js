@@ -1,5 +1,5 @@
-// WORLD FOOTBALL 27 - PRIME 3D Stadium & Realistic Turf Engine
-// Gramado PRIME em alta resolução, traves 3D oficiais, holofotes com flares de luz e banners animados
+// SOCCER STARS 2027 - PRIME 3D Vibrant Stadium & Effects Engine
+// Gramado esmeralda vivo, arquibancadas com torcida colorida animada e fogos/confetes 3D nos gols!
 
 class Stadium {
   constructor(scene) {
@@ -10,21 +10,26 @@ class Stadium {
     this.goalHeight = 2.44;
     this.goalDepth = 2.2;
     this.goalPosts = [];
+    this.crowdFans = [];
+    this.confettiSystem = null;
+    this.confettiVelocities = [];
+    this.confettiTimer = 0;
+
     this.init();
   }
 
   init() {
-    this.createPrimePitch();
+    this.createVibrantPitch();
     this.createFieldMarkings();
     this.createGoals();
     this.createCornerFlags();
     this.createPerimeterBoards();
-    this.createGrandstands();
+    this.createGrandstandsWithFans();
     this.createPrimeFloodlights();
+    this.createConfettiSystem();
   }
 
-  createPrimePitch() {
-    // Canvas PRIME de altíssima definição (2048x2048) com padrão xadrez de corte de grama de Copa do Mundo
+  createVibrantPitch() {
     const canvas = document.createElement('canvas');
     canvas.width = 2048;
     canvas.height = 2048;
@@ -35,19 +40,19 @@ class Stadium {
     const tileW = canvas.width / numTilesX;
     const tileH = canvas.height / numTilesY;
 
+    // Cores vibrantes e luminosas para máxima visibilidade no celular e PC
     for (let x = 0; x < numTilesX; x++) {
       for (let y = 0; y < numTilesY; y++) {
         const isDark = (x + y) % 2 === 0;
-        ctx.fillStyle = isDark ? '#1e7530' : '#28923e';
+        ctx.fillStyle = isDark ? '#15803d' : '#22c55e';
         ctx.fillRect(x * tileW, y * tileH, tileW, tileH);
       }
     }
 
-    // Granulação realista de lâminas de grama
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const data = imgData.data;
     for (let i = 0; i < data.length; i += 4) {
-      const noise = (Math.random() - 0.5) * 16;
+      const noise = (Math.random() - 0.5) * 14;
       data[i] = Math.max(0, Math.min(255, data[i] + noise));
       data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + noise));
       data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + noise));
@@ -58,11 +63,11 @@ class Stadium {
     pitchTexture.wrapS = THREE.RepeatWrapping;
     pitchTexture.wrapT = THREE.RepeatWrapping;
 
-    const pitchGeo = new THREE.PlaneGeometry(this.fieldLength + 16, this.fieldWidth + 14);
+    const pitchGeo = new THREE.PlaneGeometry(this.fieldLength + 18, this.fieldWidth + 16);
     const pitchMat = new THREE.MeshStandardMaterial({
       map: pitchTexture,
-      roughness: 0.82,
-      metalness: 0.08
+      roughness: 0.78,
+      metalness: 0.06
     });
 
     const pitchMesh = new THREE.Mesh(pitchGeo, pitchMat);
@@ -74,8 +79,8 @@ class Stadium {
   createFieldMarkings() {
     const group = new THREE.Group();
     const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-    const lineWidth = 0.20;
-    const yOffset = 0.02;
+    const lineWidth = 0.22;
+    const yOffset = 0.025;
 
     const createLine = (w, h, x, z) => {
       const geo = new THREE.PlaneGeometry(w, h);
@@ -100,7 +105,7 @@ class Stadium {
     centerCircle.position.set(0, yOffset, 0);
     group.add(centerCircle);
 
-    const centerSpotGeo = new THREE.CircleGeometry(0.35, 16);
+    const centerSpotGeo = new THREE.CircleGeometry(0.38, 16);
     const centerSpot = new THREE.Mesh(centerSpotGeo, lineMat);
     centerSpot.rotation.x = -Math.PI / 2;
     centerSpot.position.set(0, yOffset, 0);
@@ -139,19 +144,19 @@ class Stadium {
   createGoals() {
     const postMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.2,
-      metalness: 0.8
+      roughness: 0.15,
+      metalness: 0.85
     });
 
     const netMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0xf8fafc,
       wireframe: true,
       transparent: true,
-      opacity: 0.45
+      opacity: 0.5
     });
 
     const halfL = this.fieldLength / 2;
-    const postRadius = 0.08;
+    const postRadius = 0.09;
 
     [-1, 1].forEach(side => {
       const goalGroup = new THREE.Group();
@@ -173,7 +178,7 @@ class Stadium {
       crossbar.position.set(0, this.goalHeight, 0);
       crossbar.castShadow = true;
 
-      const backPostGeo = new THREE.CylinderGeometry(0.04, 0.04, this.goalDepth, 8);
+      const backPostGeo = new THREE.CylinderGeometry(0.045, 0.045, this.goalDepth, 8);
       const backL = new THREE.Mesh(backPostGeo, postMat);
       backL.rotation.y = Math.PI / 2;
       backL.position.set(facing * (this.goalDepth / 2), 0.05, -this.goalWidth / 2);
@@ -186,23 +191,17 @@ class Stadium {
       const net = new THREE.Mesh(netBoxGeo, netMat);
       net.position.set(facing * (this.goalDepth / 2), this.goalHeight / 2, 0);
 
-      goalGroup.add(postL);
-      goalGroup.add(postR);
-      goalGroup.add(crossbar);
-      goalGroup.add(backL);
-      goalGroup.add(backR);
-      goalGroup.add(net);
-
+      goalGroup.add(postL, postR, crossbar, backL, backR, net);
       goalGroup.position.set(x, 0, 0);
       this.scene.add(goalGroup);
 
       this.goalPosts.push({
-        side: side,
+        side,
         leftPost: new THREE.Vector3(x, this.goalHeight / 2, -this.goalWidth / 2),
         rightPost: new THREE.Vector3(x, this.goalHeight / 2, this.goalWidth / 2),
         crossbarY: this.goalHeight,
-        x: x,
-        facing: facing
+        x,
+        facing
       });
     });
   }
@@ -210,49 +209,41 @@ class Stadium {
   createCornerFlags() {
     const halfL = this.fieldLength / 2;
     const halfW = this.fieldWidth / 2;
-    const corners = [
-      [-halfL, -halfW],
-      [-halfL, halfW],
-      [halfL, -halfW],
-      [halfL, halfW]
-    ];
-
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    const flagMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide });
+    const corners = [[-halfL, -halfW], [-halfL, halfW], [halfL, -halfW], [halfL, halfW]];
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0xfacc15 });
+    const flagMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide });
 
     corners.forEach(([x, z]) => {
-      const poleGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.5, 8);
-      const pole = new THREE.Mesh(poleGeo, poleMat);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.5, 8), poleMat);
       pole.position.set(x, 0.75, z);
-
-      const flagGeo = new THREE.PlaneGeometry(0.45, 0.3);
-      const flag = new THREE.Mesh(flagGeo, flagMat);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.32), flagMat);
       flag.position.set(x + 0.22, 1.35, z);
-
-      this.scene.add(pole);
-      this.scene.add(flag);
+      this.scene.add(pole, flag);
     });
   }
 
   createPerimeterBoards() {
-    // Placas LED digitais luminosas estilo Champions League e Brasileirão
     const canvas = document.createElement('canvas');
     canvas.width = 1024;
     canvas.height = 128;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#0a0f1d';
+    const grad = ctx.createLinearGradient(0, 0, 1024, 0);
+    grad.addColorStop(0, '#0f172a');
+    grad.addColorStop(0.5, '#1e1b4b');
+    grad.addColorStop(1, '#064e3b');
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 128);
 
     ctx.fillStyle = '#00ff88';
-    ctx.font = 'bold 36px Inter, sans-serif';
-    ctx.fillText('⚽ WORLD FOOTBALL 27', 40, 80);
+    ctx.font = 'bold 38px Inter, sans-serif';
+    ctx.fillText('⚽ SOCCER STARS 2027', 30, 78);
 
     ctx.fillStyle = '#facc15';
-    ctx.fillText('🏆 CHAMPIONS LEAGUE', 480, 80);
+    ctx.fillText('🏆 MODO PRIME', 490, 78);
 
     ctx.fillStyle = '#38bdf8';
-    ctx.fillText('⭐ BRASILEIRÃO', 840, 80);
+    ctx.fillText('⚡ POWER 2027', 790, 78);
 
     const ledTexture = new THREE.CanvasTexture(canvas);
     ledTexture.wrapS = THREE.RepeatWrapping;
@@ -260,39 +251,53 @@ class Stadium {
 
     const boardMat = new THREE.MeshStandardMaterial({
       map: ledTexture,
-      emissive: 0x113322,
+      emissive: 0x164e63,
+      emissiveIntensity: 0.45,
       roughness: 0.25
     });
 
     const createBoard = (w, x, z, rotY) => {
-      const geo = new THREE.BoxGeometry(w, 1.0, 0.25);
-      const board = new THREE.Mesh(geo, boardMat);
-      board.position.set(x, 0.5, z);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, 0.28), boardMat);
+      board.position.set(x, 0.55, z);
       board.rotation.y = rotY;
       this.scene.add(board);
     };
 
     const halfL = this.fieldLength / 2 + 5;
     const halfW = this.fieldWidth / 2 + 4;
-
     createBoard(this.fieldLength + 8, 0, -halfW, 0);
     createBoard(this.fieldLength + 8, 0, halfW, 0);
     createBoard(this.fieldWidth + 8, -halfL, 0, Math.PI / 2);
     createBoard(this.fieldWidth + 8, halfL, 0, Math.PI / 2);
   }
 
-  createGrandstands() {
-    const standMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
-    const crowdMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.95 });
+  createGrandstandsWithFans() {
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const fanColors = [0xfacc15, 0xef4444, 0x38bdf8, 0x00ff88, 0xf472b6, 0xffffff];
+    const fanMats = fanColors.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
+    const fanGeo = new THREE.BoxGeometry(0.65, 0.9, 0.5);
 
-    const createStand = (w, d, h, x, z, rotY) => {
+    const createStand = (w, d, x, z, rotY, addFans = true) => {
       const group = new THREE.Group();
-      const steps = 11;
+      const steps = 10;
       for (let i = 0; i < steps; i++) {
-        const stepGeo = new THREE.BoxGeometry(w, 1.4, d / steps);
-        const step = new THREE.Mesh(stepGeo, i % 2 === 0 ? standMat : crowdMat);
-        step.position.set(0, (i + 1) * 1.4, (i - steps / 2) * (d / steps));
+        const step = new THREE.Mesh(new THREE.BoxGeometry(w, 1.35, d / steps), standMat);
+        step.position.set(0, (i + 1) * 1.35, (i - steps / 2) * (d / steps));
         group.add(step);
+
+        // Adiciona torcedores coloridos nas arquibancadas
+        if (addFans && i % 2 === 0) {
+          const fanCount = Math.floor(w / 4.2);
+          for (let f = 0; f < fanCount; f++) {
+            const fan = new THREE.Mesh(fanGeo, fanMats[(f + i) % fanMats.length]);
+            const fx = -w / 2 + 2 + f * 4.2 + (Math.random() - 0.5);
+            fan.position.set(fx, (i + 1) * 1.35 + 1.1, (i - steps / 2) * (d / steps));
+            fan.userData.baseY = fan.position.y;
+            fan.userData.phase = Math.random() * Math.PI * 2;
+            group.add(fan);
+            this.crowdFans.push(fan);
+          }
+        }
       }
       group.position.set(x, 0, z);
       group.rotation.y = rotY;
@@ -301,48 +306,26 @@ class Stadium {
 
     const halfL = this.fieldLength / 2 + 18;
     const halfW = this.fieldWidth / 2 + 16;
-
-    createStand(this.fieldLength + 20, 24, 14, 0, -halfW - 6, 0);
-    createStand(this.fieldLength + 20, 24, 14, 0, halfW + 6, Math.PI);
-    createStand(this.fieldWidth + 14, 24, 14, -halfL - 6, 0, Math.PI / 2);
-    createStand(this.fieldWidth + 14, 24, 14, halfL + 6, 0, -Math.PI / 2);
+    createStand(this.fieldLength + 20, 22, 0, -halfW - 6, 0, false);
+    createStand(this.fieldLength + 20, 22, 0, halfW + 6, Math.PI, true);
+    createStand(this.fieldWidth + 14, 22, -halfL - 6, 0, Math.PI / 2, true);
+    createStand(this.fieldWidth + 14, 22, halfL + 6, 0, -Math.PI / 2, true);
   }
 
   createPrimeFloodlights() {
     const halfL = this.fieldLength / 2 + 14;
     const halfW = this.fieldWidth / 2 + 12;
-
-    const corners = [
-      [-halfL, -halfW],
-      [-halfL, halfW],
-      [halfL, -halfW],
-      [halfL, halfW]
-    ];
-
-    const towerMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      metalness: 0.85,
-      roughness: 0.25
-    });
-
-    // Material de brilho/glow dos refletores
+    const corners = [[-halfL, -halfW], [-halfL, halfW], [halfL, -halfW], [halfL, halfW]];
+    const towerMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.25 });
     const flareGeo = new THREE.CircleGeometry(3.5, 16);
-    const flareMat = new THREE.MeshBasicMaterial({
-      color: 0xeeffff,
-      transparent: true,
-      opacity: 0.85,
-      side: THREE.DoubleSide
-    });
+    const flareMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
 
     corners.forEach(([x, z]) => {
-      const towerGeo = new THREE.CylinderGeometry(0.5, 0.9, 32, 8);
-      const tower = new THREE.Mesh(towerGeo, towerMat);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 32, 8), towerMat);
       tower.position.set(x, 16, z);
       this.scene.add(tower);
 
-      const panelGeo = new THREE.BoxGeometry(4.5, 3.0, 1.0);
-      const panelMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const panel = new THREE.Mesh(panelGeo, panelMat);
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(4.5, 3.0, 1.0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
       panel.position.set(x, 31, z);
       panel.lookAt(0, 0, 0);
       this.scene.add(panel);
@@ -352,21 +335,104 @@ class Stadium {
       flare.lookAt(0, 0, 0);
       this.scene.add(flare);
 
-      const spot = new THREE.SpotLight(0xfff7ed, 2.0, 180, Math.PI / 3.4, 0.45, 1);
+      const spot = new THREE.SpotLight(0xfffbeb, 2.25, 190, Math.PI / 3.2, 0.4, 1);
       spot.position.set(x, 31, z);
       spot.target.position.set(0, 0, 0);
       spot.castShadow = true;
       spot.shadow.mapSize.width = 1024;
       spot.shadow.mapSize.height = 1024;
       spot.shadow.camera.near = 10;
-      spot.shadow.camera.far = 180;
+      spot.shadow.camera.far = 190;
       spot.shadow.bias = -0.001;
-      this.scene.add(spot);
-      this.scene.add(spot.target);
+      this.scene.add(spot, spot.target);
     });
 
-    const hemiLight = new THREE.HemisphereLight(0x60a5fa, 0x14532d, 0.65);
+    // Iluminação ambiente alegre e bem iluminada
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x166534, 0.95);
     this.scene.add(hemiLight);
+  }
+
+  createConfettiSystem() {
+    const count = 180;
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const palette = [
+      [1, 0.85, 0.1], [0, 1, 0.55], [0.2, 0.75, 1], [1, 0.25, 0.65], [1, 0.45, 0.1]
+    ];
+
+    for (let i = 0; i < count; i++) {
+      positions[i * 3 + 1] = -50;
+      const c = palette[i % palette.length];
+      colors[i * 3] = c[0];
+      colors[i * 3 + 1] = c[1];
+      colors[i * 3 + 2] = c[2];
+      this.confettiVelocities.push(new THREE.Vector3(0, 0, 0));
+    }
+
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const mat = new THREE.PointsMaterial({
+      size: 0.65,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.95
+    });
+
+    this.confettiSystem = new THREE.Points(geo, mat);
+    this.confettiSystem.frustumCulled = false;
+    this.confettiSystem.visible = false;
+    this.scene.add(this.confettiSystem);
+  }
+
+  triggerGoalFireworks(originX = 0, originZ = 0) {
+    if (!this.confettiSystem) return;
+    this.confettiTimer = 4.2;
+    this.confettiSystem.visible = true;
+    const pos = this.confettiSystem.geometry.attributes.position.array;
+    for (let i = 0; i < this.confettiVelocities.length; i++) {
+      pos[i * 3] = originX + (Math.random() - 0.5) * 6;
+      pos[i * 3 + 1] = 1.5 + Math.random() * 2;
+      pos[i * 3 + 2] = originZ + (Math.random() - 0.5) * 8;
+      this.confettiVelocities[i].set(
+        (Math.random() - 0.5) * 14,
+        8 + Math.random() * 12,
+        (Math.random() - 0.5) * 14
+      );
+    }
+    this.confettiSystem.geometry.attributes.position.needsUpdate = true;
+  }
+
+  update(dt, isExcited = false) {
+    // Anima torcedores pulando na arquibancada
+    const time = performance.now() * 0.005;
+    const bounceAmp = isExcited ? 0.55 : 0.14;
+    const bounceSpeed = isExcited ? 3.2 : 1.0;
+    for (let i = 0; i < this.crowdFans.length; i++) {
+      const fan = this.crowdFans[i];
+      fan.position.y = fan.userData.baseY + Math.abs(Math.sin(time * bounceSpeed + fan.userData.phase)) * bounceAmp;
+    }
+
+    // Atualiza confetes de gol
+    if (this.confettiTimer > 0 && this.confettiSystem) {
+      this.confettiTimer -= dt;
+      const pos = this.confettiSystem.geometry.attributes.position.array;
+      for (let i = 0; i < this.confettiVelocities.length; i++) {
+        const v = this.confettiVelocities[i];
+        v.y -= 9.5 * dt;
+        pos[i * 3] += v.x * dt;
+        pos[i * 3 + 1] += v.y * dt;
+        pos[i * 3 + 2] += v.z * dt;
+        if (pos[i * 3 + 1] < 0.1) {
+          pos[i * 3 + 1] = 0.1;
+          v.x *= 0.85;
+          v.z *= 0.85;
+        }
+      }
+      this.confettiSystem.geometry.attributes.position.needsUpdate = true;
+      if (this.confettiTimer <= 0) this.confettiSystem.visible = false;
+    }
   }
 }
 
