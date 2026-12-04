@@ -149,9 +149,9 @@ body, html {
 }
 
 /* ===============================
-   BANNER DE VELOCIDADE DO CHUTE (KM/H)
+   BANNER DE VELOCIDADE & EVENTOS
    =============================== */
-#shot-speed-banner {
+#shot-speed-banner, #match-event-banner {
   position: absolute;
   top: 75px;
   left: 50%;
@@ -159,7 +159,7 @@ body, html {
   background: linear-gradient(135deg, #f59e0b, #ef4444, #7c3aed);
   color: #ffffff;
   font-weight: 900;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   padding: 6px 20px;
   border-radius: 20px;
   box-shadow: 0 0 25px rgba(245, 158, 11, 0.7);
@@ -170,9 +170,25 @@ body, html {
   transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
-#shot-speed-banner.show {
+#match-event-banner {
+  top: 118px;
+  background: linear-gradient(135deg, #0f172a, #1e293b);
+  border-color: #00ff88;
+  box-shadow: 0 0 25px rgba(0, 255, 136, 0.45);
+}
+
+#shot-speed-banner.show, #match-event-banner.show {
   opacity: 1;
   transform: translateX(-50%) scale(1.0);
+}
+
+.match-half-tag {
+  font-size: 0.75rem;
+  font-weight: 900;
+  color: #00ff88;
+  background: rgba(0, 255, 136, 0.14);
+  padding: 1px 6px;
+  border-radius: 5px;
 }
 
 /* ===============================
@@ -342,7 +358,7 @@ body, html {
 }
 
 /* ===============================
-   CONTROLES TOUCH MOBILE (ANDROID)
+   CONTROLES SOBREPOSTOS AO CAMPO (PC / TABLET / ANDROID)
    =============================== */
 #mobile-controls {
   position: absolute;
@@ -358,9 +374,26 @@ body, html {
   position: absolute;
   bottom: 0;
   left: 0;
-  width: 50%;
+  width: 44%;
   height: 55%;
   pointer-events: auto;
+}
+
+.joystick-hint {
+  position: absolute;
+  bottom: 92px;
+  left: 34px;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 255, 255, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.45);
+  pointer-events: none;
 }
 
 #touch-joystick-base {
@@ -370,8 +403,8 @@ body, html {
   margin-left: -60px;
   margin-top: -60px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.08);
-  border: 2px solid rgba(0, 255, 136, 0.4);
+  background: rgba(255, 255, 255, 0.1);
+  border: 2px solid rgba(0, 255, 136, 0.5);
   display: none;
 }
 
@@ -383,61 +416,106 @@ body, html {
   margin-top: -27px;
   border-radius: 50%;
   background: radial-gradient(circle, #00ff88, #059669);
-  box-shadow: 0 0 15px rgba(0, 255, 136, 0.6);
+  box-shadow: 0 0 15px rgba(0, 255, 136, 0.7);
   display: none;
 }
 
 #touch-buttons-cluster {
   position: absolute;
-  bottom: 24px;
-  right: 24px;
-  width: 250px;
-  height: 250px;
+  bottom: 20px;
+  right: 20px;
+  width: 280px;
+  height: 265px;
   pointer-events: auto;
+}
+
+.mode-badge {
+  position: absolute;
+  top: -26px;
+  right: 12px;
+  padding: 3px 12px;
+  border-radius: 12px;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  backdrop-filter: blur(8px);
+}
+
+.mode-badge.attack {
+  background: rgba(239, 68, 68, 0.28);
+  border: 1px solid #f87171;
+  color: #fecaca;
+}
+
+.mode-badge.defense {
+  background: rgba(59, 130, 246, 0.32);
+  border: 1px solid #60a5fa;
+  color: #bfdbfe;
+}
+
+.contextual-group {
+  position: relative;
+  width: 100%;
+  height: 100%;
 }
 
 .touch-btn {
   position: absolute;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   font-weight: 900;
-  font-size: 0.72rem;
-  letter-spacing: 0.5px;
-  border: 2px solid rgba(255, 255, 255, 0.4);
+  font-size: 0.66rem;
+  letter-spacing: 0.3px;
+  border: 2px solid rgba(255, 255, 255, 0.45);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
   cursor: pointer;
+  color: #ffffff;
+  font-family: inherit;
   transition: transform 0.1s, box-shadow 0.1s;
 }
 
 .touch-btn:active, .touch-btn.active {
   transform: scale(0.90);
-  box-shadow: 0 0 20px rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.9);
 }
 
-#btn-shoot {
-  width: 66px;
-  height: 66px;
-  top: 15px;
-  left: 85px;
-  background: linear-gradient(135deg, #ef4444, #b91c1c);
-  color: #fff;
-  border-color: #f87171;
-}
+/* Posições consistentes sobre o campo (Ataque e Defesa compartilham exatamente os mesmos slots) */
+.slot-top { top: 8px; left: 106px; }
+.slot-top-left { top: 6px; left: 26px; }
+.slot-upper-right { top: 24px; right: 14px; }
+.slot-right { top: 102px; right: 6px; }
+.slot-bottom { bottom: 10px; left: 106px; }
+.slot-left { top: 98px; left: 24px; }
+.slot-lower-left { bottom: 14px; left: 26px; }
+
+/* Cores ATAQUE */
+#btn-shoot { background: linear-gradient(135deg, #ef4444, #b91c1c); border-color: #f87171; }
+#btn-pass { background: linear-gradient(135deg, #10b981, #047857); border-color: #34d399; }
+#btn-through { background: linear-gradient(135deg, #06b6d4, #0369a1); border-color: #67e8f9; }
+#btn-dribble { background: linear-gradient(135deg, #8b5cf6, #6d28d9); border-color: #c4b5fd; }
+#btn-protect { background: linear-gradient(135deg, #64748b, #334155); border-color: #cbd5e1; }
+#btn-sprint, #btn-sprint-def { background: linear-gradient(135deg, #f59e0b, #d97706); border-color: #fbbf24; }
+
+/* Cores DEFESA */
+#btn-dividida { background: linear-gradient(135deg, #ef4444, #991b1b); border-color: #fca5a5; }
+#btn-pressure { background: linear-gradient(135deg, #10b981, #047857); border-color: #34d399; }
+#btn-intercept { background: linear-gradient(135deg, #06b6d4, #0369a1); border-color: #67e8f9; }
+#btn-slide-tackle { background: linear-gradient(135deg, #3b82f6, #1d4ed8); border-color: #93c5fd; }
+#btn-switch-def { background: linear-gradient(135deg, #475569, #1e293b); border-color: #94a3b8; }
 
 /* BOTÃO DE SUPER CHUTE PRIME */
 #btn-power-shot {
-  width: 64px;
-  height: 64px;
-  top: -15px;
-  left: 10px;
+  width: 58px;
+  height: 58px;
   background: linear-gradient(135deg, #f59e0b, #ef4444, #7c3aed);
-  color: #fff;
   border-color: #fef08a;
-  box-shadow: 0 0 25px rgba(245, 158, 11, 0.8);
-  font-size: 0.75rem;
+  box-shadow: 0 0 22px rgba(245, 158, 11, 0.85);
+  font-size: 0.68rem;
   animation: pulse-gold 1.5s infinite;
 }
 
@@ -446,62 +524,70 @@ body, html {
   50% { box-shadow: 0 0 30px rgba(245, 158, 11, 1.0); }
 }
 
-#btn-pass {
-  width: 66px;
-  height: 66px;
-  bottom: 15px;
-  left: 85px;
-  background: linear-gradient(135deg, #10b981, #047857);
-  color: #fff;
-  border-color: #34d399;
-}
-
-#btn-sprint {
-  width: 66px;
-  height: 66px;
-  top: 85px;
-  right: 5px;
-  background: linear-gradient(135deg, #f59e0b, #d97706);
-  color: #fff;
-  border-color: #fbbf24;
-}
-
-#btn-tackle {
-  width: 66px;
-  height: 66px;
-  top: 85px;
-  left: 5px;
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
-  color: #fff;
-  border-color: #60a5fa;
-}
-
-#btn-switch {
+.quick-switch-btn {
   position: absolute;
-  bottom: 120px;
-  left: 18px;
-  width: 54px;
-  height: 54px;
-  background: rgba(30, 41, 59, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 50%;
+  bottom: 100px;
+  left: 165px;
+  width: 66px;
+  height: 44px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 22px;
   color: #fff;
-  font-size: 0.68rem;
+  font-size: 0.65rem;
   font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
   pointer-events: auto;
+  cursor: pointer;
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 900px) {
   #mobile-controls {
-    opacity: 0.18;
-    transition: opacity 0.3s;
+    opacity: 0.72;
+    transition: opacity 0.25s;
   }
   #mobile-controls:hover {
-    opacity: 0.95;
+    opacity: 0.98;
   }
+}
+
+@media (max-width: 720px) {
+  #touch-buttons-cluster {
+    transform: scale(0.86);
+    transform-origin: bottom right;
+    bottom: 10px;
+    right: 10px;
+  }
+  #radar-container {
+    transform: translateX(-50%) scale(0.75);
+    bottom: 8px;
+  }
+  #player-card-hud {
+    transform: scale(0.82);
+    transform-origin: bottom left;
+    bottom: 10px;
+    left: 10px;
+  }
+  .quick-switch-btn {
+    left: 120px;
+    bottom: 80px;
+  }
+}
+
+.overlay-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(3, 7, 18, 0.88);
+  backdrop-filter: blur(12px);
+  z-index: 1000;
+  display: none;
+  align-items: center;
+  justify-content: center;
 }
 
 /* ===============================

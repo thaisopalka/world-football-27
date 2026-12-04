@@ -325,4 +325,5 @@ const TEAMS_DATABASE = {
   }
 };
 
-window.TEAMS_DATABASE = TEAMS_DATABASE;
+if (typeof window !== 'undefined') window.TEAMS_DATABASE = TEAMS_DATABASE;
+if (typeof module !== 'undefined' && module.exports) module.exports = TEAMS_DATABASE;

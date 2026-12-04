@@ -1,193 +1,333 @@
-// WORLD FOOTBALL 27 - Tactical Match AI Engine
-// Inteligência artificial tática: posicionamento por função, marcação, passes, corridas no espaço e defesas
+// WORLD FOOTBALL 27 - PRIME Tactical Match AI & Goalkeeper Engine
+// Goleiros completos (linha do gol, acompanhamento de trajetória, defesas com mãos/pés, saltos laterais,
+// espalmada para os lados, reação a cruzamentos e reposição de bola) + IA tática coletiva
 
-class MatchAI {
-  constructor(match) {
-    this.match = match;
-  }
+(function (globalScope) {
+  const THREE_REF = typeof THREE !== 'undefined' ? THREE : globalScope.THREE;
 
-  update(dt, teamA, teamB, ball, controlledPlayer) {
-    const possessingTeam = ball.currentOwner ? ball.currentOwner.teamId : null;
-
-    // Atualiza jogadores do Time A (Brasil / Usuário)
-    teamA.forEach(p => {
-      if (p === controlledPlayer) return; // Jogador controlado pelo usuário
-      this.updatePlayerAI(p, dt, teamA, teamB, ball, possessingTeam === 0);
-    });
-
-    // Atualiza jogadores do Time B (Adversário CPU)
-    teamB.forEach(p => {
-      this.updatePlayerAI(p, dt, teamB, teamA, ball, possessingTeam === 1);
-    });
-  }
-
-  updatePlayerAI(player, dt, myTeam, opponentTeam, ball, teamHasBall) {
-    // 1. Lógica do Goleiro (GK)
-    if (player.isGoalkeeper) {
-      this.updateGoalkeeper(player, dt, ball);
-      return;
+  class MatchAI {
+    constructor(match) {
+      this.match = match;
+      this.gkHoldTimers = { 0: 0, 1: 0 };
+      this.pressAssistActive = false;
     }
 
-    const distToBall = player.position.distanceTo(ball.position);
-    const attackDir = player.teamId === 0 ? 1 : -1;
-    const opponentGoalX = attackDir * 52.5;
-
-    // Se o jogador estiver conduzindo a bola
-    if (ball.currentOwner === player) {
-      this.handleBallCarrier(player, dt, myTeam, opponentTeam, ball, opponentGoalX, attackDir);
-      return;
+    setPressAssist(active) {
+      this.pressAssistActive = !!active;
     }
 
-    // Se o time estiver com a bola (Fase Ofensiva)
-    if (teamHasBall) {
-      // Avança e procura espaços livres para receber passe
-      let targetX = player.homePos.x + attackDir * 14;
-      let targetZ = player.homePos.z;
+    update(dt, teamA, teamB, ball, controlledPlayer) {
+      const possessingTeam = ball.currentOwner ? ball.currentOwner.teamId : null;
 
-      if (player.role === 'ATT') {
-        // Atacantes infiltram na grande área adversária
-        targetX = Math.max(-46, Math.min(46, opponentGoalX - attackDir * 8));
-        targetZ = player.homePos.z * 0.7;
-      } else if (player.role === 'MID') {
-        // Meias acompanham a jogada para dar opção de passe
-        targetX = ball.position.x - attackDir * 4;
-        targetZ = player.homePos.z + (ball.position.z > 0 ? 3 : -3);
+      // Atualiza jogadores do Time A (Usuário + Companheiros IA)
+      teamA.forEach(p => {
+        if (p === controlledPlayer) {
+          if (p.isGoalkeeper) this.updateGoalkeeper(p, dt, ball, teamA);
+          return;
+        }
+        this.updatePlayerAI(p, dt, teamA, teamB, ball, possessingTeam === 0, true);
+      });
+
+      // Atualiza jogadores do Time B (Adversário CPU)
+      teamB.forEach(p => {
+        this.updatePlayerAI(p, dt, teamB, teamA, ball, possessingTeam === 1, false);
+      });
+    }
+
+    updatePlayerAI(player, dt, myTeam, opponentTeam, ball, teamHasBall, isUserTeam) {
+      if (player.isGoalkeeper) {
+        this.updateGoalkeeper(player, dt, ball, myTeam);
+        return;
       }
 
-      this.moveTowards(player, targetX, targetZ, 4.8);
-      return;
-    }
-
-    // Se o time NÃO estiver com a bola (Fase Defensiva)
-    // Encontra o jogador mais próximo da bola para dar o bote / pressionar
-    let closestToBall = myTeam[1];
-    let minDist = 999;
-    for (let i = 1; i < myTeam.length; i++) {
-      const d = myTeam[i].position.distanceTo(ball.position);
-      if (d < minDist) {
-        minDist = d;
-        closestToBall = myTeam[i];
+      if (player.stunTimer > 0) {
+        player.velocity.multiplyScalar(0.85);
+        return;
       }
-    }
 
-    if (player === closestToBall && distToBall < 26) {
-      // Pressiona o portador da bola
-      this.moveTowards(player, ball.position.x, ball.position.z, 7.5, true);
+      const distToBall = player.position.distanceTo(ball.position);
+      const attackDir = player.teamId === 0 ? 1 : -1;
+      const opponentGoalX = attackDir * 52.5;
 
-      // Se estiver na distância de bote, aplica carrinho / desarme
-      if (distToBall < 1.3 && ball.currentOwner && ball.currentOwner.teamId !== player.teamId) {
-        player.performTackle();
-        if (Math.random() < 0.7) {
-          // Desarme com sucesso!
-          ball.currentOwner = player;
-          ball.lastOwner = player;
-          if (window.AudioManager) window.AudioManager.playTackle();
+      // Se o jogador estiver com a bola
+      if (ball.currentOwner === player) {
+        this.handleBallCarrier(player, dt, myTeam, opponentTeam, ball, opponentGoalX, attackDir);
+        return;
+      }
+
+      player.setShielding(false);
+
+      // Se a bola está no ar (cruzamento / lançamento) e próxima, salta para cabecear
+      if (ball.isFree && ball.position.y > 1.35 && ball.position.y < 2.6 && distToBall < 1.6 && !player.isJumping) {
+        player.performHeader();
+        const headerDir = new THREE_REF.Vector3(attackDir, 0, (Math.random() - 0.5) * 0.6).normalize();
+        ball.kick(headerDir, 0.55, 0.12, 0, false, player);
+        return;
+      }
+
+      // Se o time está com a posse (Fase Ofensiva - oferecendo opções de passe)
+      if (teamHasBall) {
+        let targetX = player.homePos.x + attackDir * 16;
+        let targetZ = player.homePos.z;
+
+        if (player.role === 'ATT') {
+          targetX = Math.max(-46, Math.min(46, Math.max(ball.position.x * attackDir, 0) * attackDir + attackDir * 18));
+          if (Math.abs(opponentGoalX - targetX) < 10) targetX = opponentGoalX - attackDir * 9;
+          targetZ = player.homePos.z * 0.85;
+        } else if (player.role === 'MID') {
+          targetX = ball.position.x - attackDir * 6;
+          targetZ = player.homePos.z + (ball.position.z > 0 ? -4 : 4);
+        } else if (player.role === 'DEF') {
+          targetX = Math.max(-44, Math.min(44, player.homePos.x + attackDir * 10));
+        }
+
+        this.moveTowards(player, targetX, targetZ, 5.2);
+        return;
+      }
+
+      // Fase Defensiva ou Bola Solta
+      let closestToBall = null;
+      let minDist = 999;
+      for (let i = 0; i < myTeam.length; i++) {
+        if (myTeam[i].isGoalkeeper) continue;
+        const d = myTeam[i].position.distanceTo(ball.position);
+        if (d < minDist) {
+          minDist = d;
+          closestToBall = myTeam[i];
         }
       }
-    } else {
-      // Retorna para a posição tática defensiva protegendo o próprio gol
-      const defX = player.homePos.x * 0.9;
-      const defZ = player.homePos.z;
-      this.moveTowards(player, defX, defZ, 4.5);
+
+      // Se for o companheiro do usuário e PRESSÃO estiver ativo, ajuda a pressionar
+      const shouldPress = (player === closestToBall && distToBall < 28) ||
+                          (isUserTeam && this.pressAssistActive && player === closestToBall);
+
+      if (shouldPress) {
+        const chaseSpeed = (isUserTeam && this.pressAssistActive) ? 8.4 : 7.3;
+        this.moveTowards(player, ball.position.x, ball.position.z, chaseSpeed, true);
+
+        // Se o adversário tem a bola e está ao alcance, executa dividida real
+        if (ball.currentOwner && ball.currentOwner.teamId !== player.teamId && distToBall < 1.55) {
+          if (this.match && typeof this.match.executeStandingTackle === 'function') {
+            this.match.executeStandingTackle(player);
+          }
+        }
+      } else {
+        // Recua para marcação e proteção defensiva conforme a posição da bola
+        const shiftX = Math.max(-12, Math.min(12, ball.position.x * 0.25));
+        const defX = Math.max(-46, Math.min(46, player.homePos.x * 0.88 + shiftX));
+        const defZ = player.homePos.z * 0.9 + ball.position.z * 0.15;
+        this.moveTowards(player, defX, defZ, 4.8);
+      }
     }
-  }
 
-  handleBallCarrier(player, dt, myTeam, opponentTeam, ball, opponentGoalX, attackDir) {
-    const distToGoal = Math.abs(opponentGoalX - player.position.x);
+    handleBallCarrier(player, dt, myTeam, opponentTeam, ball, opponentGoalX, attackDir) {
+      const distToGoal = Math.abs(opponentGoalX - player.position.x);
 
-    // 1. Verifica se está em boa posição de chute ao gol (< 24m)
-    if (distToGoal < 24 && Math.abs(player.position.z) < 14) {
-      player.performShoot();
-      const goalTarget = new THREE.Vector3(opponentGoalX, 1.2, (Math.random() - 0.5) * 4.5);
-      const shootDir = goalTarget.sub(player.position).normalize();
-      const power = 0.8 + Math.random() * 0.2;
-      ball.kick(shootDir, power, 0.22, (Math.random() - 0.5) * 0.8);
-      return;
+      // 1. Finalização ao gol quando dentro da zona de chute
+      if (distToGoal < 23 && Math.abs(player.position.z) < 15) {
+        player.setShielding(false);
+        player.performShoot();
+        const aimZ = (Math.random() - 0.5) * 5.8;
+        const goalTarget = new THREE_REF.Vector3(opponentGoalX, 1.0, aimZ);
+        const shootDir = goalTarget.sub(player.position).normalize();
+        const power = 0.72 + Math.random() * 0.25;
+        ball.kick(shootDir, power, 0.20, (Math.random() - 0.5) * 0.6, false, player);
+        return;
+      }
+
+      // 2. Avalia pressão próxima para decidir entre proteger a bola, driblar ou passar
+      let nearestOppDist = 999;
+      for (const opp of opponentTeam) {
+        const d = player.position.distanceTo(opp.position);
+        if (d < nearestOppDist) nearestOppDist = d;
+      }
+
+      let bestPassCandidate = null;
+      let bestScore = -999;
+
+      for (let i = 0; i < myTeam.length; i++) {
+        const teammate = myTeam[i];
+        if (teammate === player || teammate.isGoalkeeper) continue;
+
+        const fwdProgress = (teammate.position.x - player.position.x) * attackDir;
+        const passDist = player.position.distanceTo(teammate.position);
+
+        if (fwdProgress > 1.5 && passDist > 5 && passDist < 30) {
+          const score = fwdProgress * 2 - Math.abs(teammate.position.z) * 0.4;
+          if (score > bestScore) {
+            bestScore = score;
+            bestPassCandidate = teammate;
+          }
+        }
+      }
+
+      if (nearestOppDist < 2.6) {
+        player.setShielding(true);
+        if (bestPassCandidate && Math.random() < 0.12) {
+          player.setShielding(false);
+          player.performPass();
+          ball.pass(bestPassCandidate.position, 1.05, false, player);
+          return;
+        }
+      } else {
+        player.setShielding(false);
+      }
+
+      // 3. Condução em velocidade para o campo ofensivo
+      const targetX = player.position.x + attackDir * 16;
+      const targetZ = player.position.z * 0.78;
+      this.moveTowards(player, targetX, targetZ, player.isShielding ? 4.4 : 6.4, !player.isShielding);
     }
 
-    // 2. Verifica se há um companheiro melhor posicionado à frente para passar
-    let bestPassCandidate = null;
-    let bestScore = -999;
+    /**
+     * GOLEIRO COMPLETO (OBRIGATÓRIO):
+     * - Posiciona-se próximo à linha do gol e acompanha a trajetória da bola na área
+     * - Executa saltos laterais e defesas com as mãos e com os pés (chutes rasteiros e altos)
+     * - Espalma a bola para os lados (nunca atravessa) e faz reposição para companheiros
+     */
+    updateGoalkeeper(gk, dt, ball, myTeam) {
+      const goalLineX = gk.teamId === 0 ? -52.5 : 52.5;
+      const facing = gk.teamId === 0 ? 1 : -1;
 
-    for (let i = 1; i < myTeam.length; i++) {
-      const teammate = myTeam[i];
-      if (teammate === player) continue;
+      // Se o goleiro acabou de segurar a bola (reposição de bola)
+      if (ball.currentOwner === gk) {
+        this.gkHoldTimers[gk.teamId] = (this.gkHoldTimers[gk.teamId] || 0) + dt;
+        gk.velocity.set(0, 0, 0);
+        gk.heading = gk.teamId === 0 ? 0 : Math.PI;
 
-      const fwdProgress = (teammate.position.x - player.position.x) * attackDir;
-      const passDist = player.position.distanceTo(teammate.position);
+        // Repõe a bola após 0.9s para um companheiro livre
+        if (this.gkHoldTimers[gk.teamId] >= 0.9) {
+          this.gkHoldTimers[gk.teamId] = 0;
+          let targetMate = null;
+          let bestDist = -1;
+          for (const mate of myTeam) {
+            if (mate === gk) continue;
+            const d = Math.abs(mate.position.x - gk.position.x);
+            if (d > bestDist && d < 36) {
+              bestDist = d;
+              targetMate = mate;
+            }
+          }
 
-      if (fwdProgress > 2 && passDist > 6 && passDist < 28) {
-        const score = fwdProgress * 2 - (Math.abs(teammate.position.z) * 0.5);
-        if (score > bestScore) {
-          bestScore = score;
-          bestPassCandidate = teammate;
+          gk.performPass();
+          if (targetMate) {
+            ball.pass(targetMate.position, 1.1, bestDist > 20, gk);
+          } else {
+            ball.kick(new THREE_REF.Vector3(facing, 0, 0), 0.75, 0.35, 0, false, gk);
+          }
+        }
+        return;
+      }
+
+      // Calcula posição ideal na linha/pequena área acompanhando a bola
+      const ballInBox = Math.abs(ball.position.x - goalLineX) < 16.5 && Math.abs(ball.position.z) < 20;
+      const stepOut = ballInBox ? 2.6 : 1.1;
+      const desiredX = goalLineX + facing * stepOut;
+
+      // Prevê onde a bola cruzará a linha do gol caso esteja vindo em direção ao gol
+      const vxTowardsGoal = ball.velocity.x * facing;
+      let targetZ = Math.max(-3.3, Math.min(3.3, ball.position.z * 0.78));
+
+      if (vxTowardsGoal < -1.5 && ball.isFree) {
+        const distToLine = Math.abs(ball.position.x - desiredX);
+        const timeToArrive = distToLine / Math.abs(ball.velocity.x);
+        if (timeToArrive > 0 && timeToArrive < 1.5) {
+          const predictedZ = ball.position.z + ball.velocity.z * timeToArrive;
+          targetZ = Math.max(-3.55, Math.min(3.55, predictedZ));
+        }
+      }
+
+      // Movimentação ágil lateral do goleiro
+      const dx = desiredX - gk.position.x;
+      const dz = targetZ - gk.position.z;
+      const moveDist = Math.hypot(dx, dz);
+      if (moveDist > 0.12 && !gk.isDiving) {
+        const gkSpeed = vxTowardsGoal < -6 ? 8.2 : 5.6;
+        gk.velocity.x = (dx / moveDist) * Math.min(gkSpeed, moveDist * 6);
+        gk.velocity.z = (dz / moveDist) * Math.min(gkSpeed, moveDist * 6);
+      } else if (!gk.isDiving) {
+        gk.velocity.set(0, 0, 0);
+      }
+      gk.heading = gk.teamId === 0 ? 0 : Math.PI;
+
+      // Reação a cruzamentos ou bolas soltas na pequena área
+      const distToBall = gk.position.distanceTo(ball.position);
+      if (ball.isFree && distToBall < 1.35 && ball.position.y < 2.2 && Math.hypot(ball.velocity.x, ball.velocity.z) < 12) {
+        if (ball.canBeClaimedBy(gk) || Math.abs(ball.position.x - goalLineX) < 6) {
+          ball.setOwner(gk);
+          this.gkHoldTimers[gk.teamId] = 0;
+          gk.performSave('hands');
+          return;
+        }
+      }
+
+      // Defesa de finalizações (rasteiras ou altas)
+      const ballComingFast = vxTowardsGoal < -3.0 && ball.isFree;
+      if (ballComingFast && distToBall < 4.8 && ball.position.y < 2.8) {
+        const zDiff = ball.position.z - gk.position.z;
+        const isHighShot = ball.position.y > 1.25;
+        const isLowShot = ball.position.y < 0.55;
+
+        // Executa animação de salto lateral ou defesa com mãos/pés
+        if (!gk.isDiving && !gk.isSaving) {
+          if (Math.abs(zDiff) > 0.75) {
+            const diveSide = zDiff >= 0 ? 1 : -1;
+            gk.dive(diveSide, isHighShot ? 'high' : 'hands');
+          } else {
+            gk.performSave(isLowShot ? 'feet' : 'hands');
+          }
+        }
+
+        // Alcance efetivo de defesa (com braços esticados no salto)
+        const reach = gk.isDiving ? 2.45 : 1.75;
+        if (distToBall <= reach && ball.position.y < 2.65) {
+          const shotSpeed = Math.hypot(ball.velocity.x, ball.velocity.z);
+          if (shotSpeed < 17 && !ball.isPowerShot && Math.random() < 0.45) {
+            // Encaixa e segura a bola para repor!
+            ball.setOwner(gk);
+            this.gkHoldTimers[gk.teamId] = 0;
+            gk.performSave('hands');
+          } else {
+            // Espalma a bola para os lados (fora da área/linha lateral)
+            const parrySide = zDiff >= 0 ? 1 : -1;
+            ball.currentOwner = null;
+            ball.isFree = true;
+            ball.isPowerShot = false;
+            ball.freeBallTimer = 0.35;
+            ball.lastTouchTeam = gk.teamId;
+            ball.lastOwner = gk;
+
+            ball.velocity.x = facing * (7.5 + Math.random() * 4.5);
+            ball.velocity.z = parrySide * (9.5 + Math.random() * 4.0);
+            ball.velocity.y = 2.8 + Math.random() * 2.2;
+            ball.position.x = gk.position.x + facing * 0.9;
+
+            if (typeof window !== 'undefined' && window.AudioManager) {
+              window.AudioManager.playKick(0.75);
+              window.AudioManager.narrate(`Defesaça do goleiro ${gk.name}! Espalmou para o lado!`);
+            }
+          }
         }
       }
     }
 
-    // Se estiver sendo pressionado, toca a bola
-    let underPressure = false;
-    for (const opp of opponentTeam) {
-      if (player.position.distanceTo(opp.position) < 3.2) {
-        underPressure = true;
-        break;
-      }
-    }
+    moveTowards(player, targetX, targetZ, speed, sprint = false) {
+      const dx = targetX - player.position.x;
+      const dz = targetZ - player.position.z;
+      const dist = Math.hypot(dx, dz);
 
-    if (underPressure && bestPassCandidate && Math.random() < 0.65) {
-      ball.pass(bestPassCandidate.position, 1.1);
-      return;
-    }
-
-    // 3. Caso contrário, conduz a bola em velocidade em direção ao gol adversário
-    const targetX = player.position.x + attackDir * 15;
-    const targetZ = player.position.z * 0.8;
-    this.moveTowards(player, targetX, targetZ, 6.2, true);
-  }
-
-  updateGoalkeeper(gk, dt, ball) {
-    const goalX = gk.teamId === 0 ? -52.0 : 52.0;
-    const facing = gk.teamId === 0 ? 1 : -1;
-
-    // Acompanha a coordenada Z da bola na linha do gol
-    const targetZ = Math.max(-3.0, Math.min(3.0, ball.position.z * 0.7));
-    gk.position.z += (targetZ - gk.position.z) * Math.min(1.0, dt * 6);
-    gk.position.x = goalX + facing * 0.8;
-    gk.heading = gk.teamId === 0 ? 0 : Math.PI;
-
-    // Se a bola for chutada em direção ao gol, o goleiro se estica / espalma!
-    const ballHeadingToMe = (ball.velocity.x * facing) < -3;
-    const ballDist = gk.position.distanceTo(ball.position);
-
-    if (ballHeadingToMe && ballDist < 5.0 && !gk.isDiving) {
-      const diveSide = ball.position.z > gk.position.z ? 1 : -1;
-      gk.dive(diveSide);
-
-      // Chance de espalmar a bola
-      if (ballDist < 2.2) {
-        ball.velocity.x = facing * (8 + Math.random() * 5);
-        ball.velocity.z += (Math.random() - 0.5) * 12;
-        ball.velocity.y = 3 + Math.random() * 3;
-        if (window.AudioManager) window.AudioManager.playPostHit();
+      if (dist > 0.4) {
+        player.velocity.x = (dx / dist) * speed;
+        player.velocity.z = (dz / dist) * speed;
+        player.isSprinting = sprint;
+      } else {
+        player.velocity.x = 0;
+        player.velocity.z = 0;
+        player.isSprinting = false;
       }
     }
   }
 
-  moveTowards(player, targetX, targetZ, speed, sprint = false) {
-    const dx = targetX - player.position.x;
-    const dz = targetZ - player.position.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist > 0.4) {
-      player.velocity.x = (dx / dist) * speed;
-      player.velocity.z = (dz / dist) * speed;
-      player.isSprinting = sprint;
-    } else {
-      player.velocity.x = 0;
-      player.velocity.z = 0;
-      player.isSprinting = false;
-    }
-  }
-}
-
-window.MatchAI = MatchAI;
+  if (typeof window !== 'undefined') window.MatchAI = MatchAI;
+  if (typeof module !== 'undefined' && module.exports) module.exports = MatchAI;
+})(typeof window !== 'undefined' ? window : globalThis);

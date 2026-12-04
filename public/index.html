@@ -18,6 +18,9 @@
   <!-- Banner de Velocidade do Super Chute (KM/H) -->
   <div id="shot-speed-banner">⚡ SUPER CHUTE: 126 KM/H!</div>
 
+  <!-- Banner de Eventos da Partida (Dividida, Falta, Lateral, Escanteio, Pênalti) -->
+  <div id="match-event-banner">💥 DIVIDIDA! BOLA SOLTA!</div>
+
   <!-- Container da Cena 3D Three.js -->
   <div id="game-canvas-container"></div>
 
@@ -41,6 +44,7 @@
 
     <div class="match-clock-box">
       <div class="clock-dot"></div>
+      <span id="match-half" class="match-half-tag">1ºT</span>
       <span id="match-clock">00:00</span>
     </div>
 
@@ -52,6 +56,11 @@
     <!-- Botão Abrir Pacotes Ultimate Team -->
     <button class="hud-btn" title="Abrir Pacotes Ultimate" onclick="window.PackManager.openPack('ouro')">
       🎁
+    </button>
+
+    <!-- Botão Pausar / Retomar -->
+    <button class="hud-btn" id="btn-pause" title="Pausar Partida (P / Esc)" onclick="togglePauseGame()">
+      ⏸️
     </button>
 
     <!-- Botão Alternar Som -->
@@ -72,7 +81,7 @@
       <div class="player-name-row">
         <span id="hud-player-name">ARRASCAETA</span>
         <span id="hud-player-number">#14</span>
-        <span id="hud-player-pos">MEI</span>
+        <span id="hud-player-pos">ATT</span>
       </div>
       <div class="stamina-bar" title="Stamina / Vigor Físico">
         <div id="stamina-fill"></div>
@@ -96,24 +105,67 @@
     <div id="goal-scorer">GOL DO FLAMENGO! PEDRO! ⚽🔥</div>
   </div>
 
-  <!-- CONTROLES TOUCH MOBILE (ANDROID) -->
+  <!-- CONTROLES SOBREPOSTOS AO CAMPO (PC / TABLET / ANDROID) -->
   <div id="mobile-controls">
-    <!-- Joystick Virtual Analógico (Esquerda) -->
-    <div id="touch-joystick-zone">
+    <!-- Lado Esquerdo: Analógico Virtual 360° -->
+    <div id="touch-joystick-zone" title="Analógico 360° (Arraste para mover)">
+      <div class="joystick-hint">🕹️ 360°</div>
       <div id="touch-joystick-base"></div>
       <div id="touch-joystick-thumb"></div>
     </div>
 
-    <!-- Botão Trocar de Jogador Touch -->
-    <div id="btn-switch">TROCAR</div>
+    <!-- Botão Trocar Rápido -->
+    <button type="button" id="btn-switch" class="quick-switch-btn">🔄 TROCAR</button>
 
-    <!-- Cluster de Botões de Ação FIFA + SUPER CHUTE POWER -->
+    <!-- Lado Direito: Controles Contextuais de ATAQUE e DEFESA em posições consistentes -->
     <div id="touch-buttons-cluster">
-      <div class="touch-btn" id="btn-power-shot" title="Super Chute Power">⚡ POWER</div>
-      <div class="touch-btn" id="btn-shoot">CHUTE</div>
-      <div class="touch-btn" id="btn-pass">PASSE</div>
-      <div class="touch-btn" id="btn-sprint">PIQUE</div>
-      <div class="touch-btn" id="btn-tackle">BOTE</div>
+      <div id="control-mode-badge" class="mode-badge attack">⚔️ ATAQUE</div>
+
+      <!-- MODO ATAQUE (6 botões essenciais + Power Shot) -->
+      <div id="attack-buttons" class="contextual-group">
+        <button type="button" class="touch-btn slot-top-left" id="btn-power-shot" title="Super Chute Power (E/C)">⚡ POWER</button>
+        <button type="button" class="touch-btn slot-top" id="btn-shoot" title="Chute ao Gol (Espaço)">CHUTE</button>
+        <button type="button" class="touch-btn slot-right" id="btn-sprint" title="Correr / Pique (Shift)">CORRER</button>
+        <button type="button" class="touch-btn slot-bottom" id="btn-pass" title="Passe Curto (J/Enter)">PASSE</button>
+        <button type="button" class="touch-btn slot-left" id="btn-dribble" title="Drible / Finta (K/X)">DRIBLE</button>
+        <button type="button" class="touch-btn slot-upper-right" id="btn-through" title="Lançamento Longo (L/U)">LANÇAR</button>
+        <button type="button" class="touch-btn slot-lower-left" id="btn-protect" title="Proteger Bola (H/V)">PROTEGER</button>
+      </div>
+
+      <!-- MODO DEFESA (5 botões defensivos + Correr nas mesmas posições) -->
+      <div id="defense-buttons" class="contextual-group" style="display: none;">
+        <button type="button" class="touch-btn slot-top" id="btn-dividida" title="Dividida / Desarme (Espaço)">DIVIDIDA</button>
+        <button type="button" class="touch-btn slot-right" id="btn-sprint-def" title="Correr / Pique (Shift)">CORRER</button>
+        <button type="button" class="touch-btn slot-bottom" id="btn-pressure" title="Pressão no Portador (J/Enter)">PRESSÃO</button>
+        <button type="button" class="touch-btn slot-left" id="btn-slide-tackle" title="Carrinho (K/X)">CARRINHO</button>
+        <button type="button" class="touch-btn slot-upper-right" id="btn-intercept" title="Interceptar Passe (L/U)">INTERCEPTAR</button>
+        <button type="button" class="touch-btn slot-lower-left" id="btn-switch-def" title="Trocar Jogador (Q)">TROCAR</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE PAUSA -->
+  <div id="pause-modal" class="overlay-modal">
+    <div class="help-content" style="text-align: center; max-width: 400px;">
+      <div class="help-title">⏸️ JOGO PAUSADO</div>
+      <p style="color: #cbd5e1; margin-bottom: 22px;">A partida está pausada. Escolha uma opção:</p>
+      <div style="display: flex; flex-direction: column; gap: 12px;">
+        <button class="btn-collect" onclick="togglePauseGame()">▶️ RETOMAR PARTIDA</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="togglePauseGame(); openTeamsModal();">👕 TROCAR TIMES</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #f59e0b, #d97706);" onclick="togglePauseGame(); window.Game.match.resetKickoff();">🔄 REINICIAR PARTIDA</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE FIM DE JOGO -->
+  <div id="fulltime-modal" class="overlay-modal">
+    <div class="help-content" style="text-align: center; max-width: 440px;">
+      <div class="help-title">🏆 FIM DE JOGO!</div>
+      <div id="fulltime-score" style="font-family: 'Teko', sans-serif; font-size: 3rem; color: #00ff88; margin: 12px 0;">FLA 0 x 0 RMA</div>
+      <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 18px;">
+        <button class="btn-collect" onclick="window.Game.match.loadTeams(window.Game.match.homeTeamKey, window.Game.match.awayTeamKey)">🔁 JOGAR NOVAMENTE</button>
+        <button class="btn-collect" style="background: linear-gradient(135deg, #3b82f6, #1d4ed8);" onclick="document.getElementById('fulltime-modal').style.display='none'; openTeamsModal();">👕 ESCOLHER OUTROS TIMES</button>
+      </div>
     </div>
   </div>
 
@@ -134,9 +186,7 @@
         </button>
       </div>
 
-      <div class="teams-grid" id="teams-grid-container">
-        <!-- Inserido dinamicamente via JS -->
-      </div>
+      <div class="teams-grid" id="teams-grid-container"></div>
 
       <div class="teams-footer">
         <div class="current-matchup" id="current-matchup-label">
@@ -164,48 +214,47 @@
   <!-- MODAL DE AJUDA & CONTROLES -->
   <div id="help-modal" onclick="if(event.target === this) toggleHelpModal(false)">
     <div class="help-content">
-      <div class="help-title">🎮 COMANDOS PRIME & POWER</div>
+      <div class="help-title">🎮 COMANDOS PRIME (PC & ANDROID)</div>
       <table class="controls-table">
         <tr>
-          <td><span class="kbd prime">E</span> ou <span class="kbd prime">C</span></td>
-          <td><strong>⚡ SUPER CHUTE (POWER SHOT)</strong> (Bomba com rastro de fogo e tremor!)</td>
-        </tr>
-        <tr>
           <td><span class="kbd">W A S D</span> / <span class="kbd">Setas</span></td>
-          <td>Movimentação 360° com condução dinâmica</td>
+          <td>Movimentação 360° (ou use o analógico na esquerda)</td>
         </tr>
         <tr>
-          <td><span class="kbd">D</span> ou <span class="kbd">Espaço</span></td>
-          <td><strong>Chutar ao Gol</strong> (Segure para barra de força)</td>
+          <td><span class="kbd prime">E</span> ou <span class="kbd prime">C</span></td>
+          <td><strong>⚡ SUPER CHUTE (POWER SHOT)</strong></td>
         </tr>
         <tr>
-          <td><span class="kbd">S</span> ou <span class="kbd">Enter</span></td>
-          <td><strong>Passe Curto</strong> (Toca para o companheiro)</td>
+          <td><span class="kbd">Espaço</span></td>
+          <td><strong>Ataque:</strong> Chute (segure) | <strong>Defesa:</strong> Dividida</td>
         </tr>
         <tr>
-          <td><span class="kbd">W</span></td>
-          <td><strong>Lançamento em Profundidade</strong></td>
+          <td><span class="kbd">J</span> ou <span class="kbd">Enter</span></td>
+          <td><strong>Ataque:</strong> Passe Curto | <strong>Defesa:</strong> Pressão</td>
         </tr>
         <tr>
-          <td><span class="kbd">A</span></td>
-          <td><strong>Carrinho / Desarme Defensivo</strong></td>
+          <td><span class="kbd">L</span> ou <span class="kbd">U</span></td>
+          <td><strong>Ataque:</strong> Lançamento | <strong>Defesa:</strong> Interceptar</td>
         </tr>
         <tr>
-          <td><span class="kbd">Shift</span></td>
-          <td><strong>Pique / Arrancada Máxima</strong></td>
+          <td><span class="kbd">K</span> ou <span class="kbd">X</span></td>
+          <td><strong>Ataque:</strong> Drible | <strong>Defesa:</strong> Carrinho</td>
         </tr>
         <tr>
-          <td><span class="kbd">Q</span></td>
-          <td><strong>Trocar de Jogador</strong></td>
+          <td><span class="kbd">H</span> ou <span class="kbd">V</span></td>
+          <td><strong>Proteger Bola</strong> (Ataque)</td>
+        </tr>
+        <tr>
+          <td><span class="kbd">Shift</span> / <span class="kbd">Q</span> / <span class="kbd">P</span></td>
+          <td><strong>Correr</strong> / <strong>Trocar Jogador</strong> / <strong>Pausar</strong></td>
         </tr>
       </table>
 
-      <div style="margin-top: 15px; font-size: 0.88rem; color: #94a3b8; line-height: 1.5;">
-        📱 <strong>No Celular Android:</strong> Use o botão <strong>⚡ POWER</strong> para soltar a bomba e o joystick na esquerda.<br>
-        🎮 <strong>No Controle Console:</strong> Pressione <span class="kbd">LB + RB + X</span> para ativar o Super Chute!
+      <div style="margin-top: 12px; font-size: 0.86rem; color: #94a3b8; line-height: 1.5;">
+        📱 <strong>Celular / Tablet / Mouse:</strong> Todos os botões ficam sobrepostos ao campo e mudam automaticamente entre <strong>ATAQUE</strong> e <strong>DEFESA</strong>!
       </div>
 
-      <div style="margin-top: 22px; text-align: right;">
+      <div style="margin-top: 18px; text-align: right;">
         <button class="btn-collect" onclick="toggleHelpModal(false)">VOLTAR AO JOGO</button>
       </div>
     </div>
@@ -220,6 +269,13 @@
       if (window.AudioManager) {
         const isMuted = window.AudioManager.toggleMute();
         document.getElementById('btn-audio').textContent = isMuted ? '🔇' : '🔊';
+      }
+    }
+
+    function togglePauseGame() {
+      if (window.Game && window.Game.match) {
+        const paused = window.Game.match.togglePause();
+        document.getElementById('btn-pause').textContent = paused ? '▶️' : '⏸️';
       }
     }
 
