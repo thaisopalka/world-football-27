@@ -33,7 +33,7 @@ class GameApp {
 
     const aspect = window.innerWidth / window.innerHeight;
     this.camera = new THREE.PerspectiveCamera(44, aspect, 0.5, 320);
-    this.camera.position.set(0, 18.5, -32);
+    this.camera.position.set(0, 18.5, 32);
     this.camera.lookAt(0, 0, 0);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -227,6 +227,13 @@ class GameApp {
 
     const p = this.match.controlledPlayer;
     if (p && !p.isExpelled && !this.match.isGoalCelebration) {
+      const hasInput = Math.abs(this.input.moveDir.x) > 0.05 || Math.abs(this.input.moveDir.y) > 0.05 ||
+        this.input.isChargingShot || this.input.isChargingPowerShot ||
+        this.input.passRequested || this.input.throughRequested || this.input.dribbleRequested;
+      if (hasInput && this.match.kickoffGraceTimer > 0) {
+        this.match.kickoffGraceTimer = 0;
+      }
+
       this.applyHumanControls(p, 0, {
         moveX: this.input.moveDir.x,
         moveY: this.input.moveDir.y,
@@ -445,7 +452,7 @@ class GameApp {
     if (this.match.isGoalCelebration && this.match.controlledPlayer) {
       const targetPos = this.match.controlledPlayer.position;
       this.cameraTarget.lerp(targetPos, dt * 4.0);
-      this.camera.position.set(targetPos.x - 6, 4.5, targetPos.z - 8);
+      this.camera.position.set(targetPos.x - 6, 4.5, targetPos.z + 8);
       this.camera.lookAt(this.cameraTarget.x, 1.2, this.cameraTarget.z);
       return;
     }
@@ -457,13 +464,14 @@ class GameApp {
     const targetZoom = this.isPowerShotWindup ? 6.5 : 0.0;
     this.powerShotCamZoom += (targetZoom - this.powerShotCamZoom) * (dt * 8.0);
 
-    let baseZ = -32.0;
+    // Câmera no lado +Z olhando para 0: esquerda = -X (seu gol), direita = +X (gol adversário), cima = -Z, baixo = +Z
+    let baseZ = 32.0;
     let baseY = 18.5;
-    if (this.cameraMode === 1) { baseZ = -27.5; baseY = 15.0; }
-    else if (this.cameraMode === 2) { baseZ = -21.5; baseY = 11.2; }
+    if (this.cameraMode === 1) { baseZ = 27.5; baseY = 15.0; }
+    else if (this.cameraMode === 2) { baseZ = 21.5; baseY = 11.2; }
 
     const camX = this.cameraTarget.x * 0.90;
-    const camZ = (baseZ + this.powerShotCamZoom) + Math.abs(ballPos.z) * 0.16;
+    const camZ = (baseZ - this.powerShotCamZoom) + Math.abs(ballPos.z) * 0.16;
     const camY = (baseY - this.powerShotCamZoom * 0.45) + Math.max(0, ballPos.y * 0.25);
 
     let shakeX = 0;

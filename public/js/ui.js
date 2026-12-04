@@ -9,7 +9,61 @@ window.UIState = {
   tournamentP1Team: 'flamengo',
   tournamentP2Team: 'realmadrid',
   tournamentTwoPlayer: false,
-  selectedSubOutIdx: 6
+  selectedSubOutIdx: 6,
+  customLineups: {},
+  lineupSelType: null,
+  lineupSelIdx: null
+};
+
+const FORMATIONS_2027 = {
+  '2-2-2': {
+    label: '2-2-2 Equilibrado',
+    slots: [
+      { role: 'GK', x: -50, z: 0 },
+      { role: 'DEF', x: -34, z: -9 },
+      { role: 'DEF', x: -34, z: 9 },
+      { role: 'MID', x: -20, z: -8 },
+      { role: 'MID', x: -18, z: 8 },
+      { role: 'ATT', x: -6, z: -10 },
+      { role: 'ATT', x: -6, z: 10 }
+    ]
+  },
+  '1-2-3': {
+    label: '1-2-3 Super Ataque',
+    slots: [
+      { role: 'GK', x: -50, z: 0 },
+      { role: 'DEF', x: -35, z: 0 },
+      { role: 'MID', x: -20, z: -10 },
+      { role: 'MID', x: -20, z: 10 },
+      { role: 'ATT', x: -8, z: -14 },
+      { role: 'ATT', x: -5, z: 0 },
+      { role: 'ATT', x: -8, z: 14 }
+    ]
+  },
+  '3-2-1': {
+    label: '3-2-1 Defesa Sólida',
+    slots: [
+      { role: 'GK', x: -50, z: 0 },
+      { role: 'DEF', x: -35, z: -13 },
+      { role: 'DEF', x: -36, z: 0 },
+      { role: 'DEF', x: -35, z: 13 },
+      { role: 'MID', x: -20, z: -9 },
+      { role: 'MID', x: -20, z: 9 },
+      { role: 'ATT', x: -6, z: 0 }
+    ]
+  },
+  '2-3-1': {
+    label: '2-3-1 Meio Forte',
+    slots: [
+      { role: 'GK', x: -50, z: 0 },
+      { role: 'DEF', x: -34, z: -9 },
+      { role: 'DEF', x: -34, z: 9 },
+      { role: 'MID', x: -20, z: -13 },
+      { role: 'MID', x: -19, z: 0 },
+      { role: 'MID', x: -20, z: 13 },
+      { role: 'ATT', x: -6, z: 0 }
+    ]
+  }
 };
 
 window.initSoccerStarsUI = function () {
@@ -147,12 +201,13 @@ window.closeAllHubModals = function (resumeMatch = true) {
 
 window.renderHubTab = function (tab) {
   window.UIState.activeHubTab = tab;
-  ['leagues', 'tournament', 'multiplayer', 'market', 'trophies'].forEach(t => {
+  ['leagues', 'lineup', 'tournament', 'multiplayer', 'market', 'trophies'].forEach(t => {
     const btn = document.getElementById('hub-tab-btn-' + t);
     if (btn) btn.className = t === tab ? 'hub-tab-btn active' : 'hub-tab-btn';
   });
 
   if (tab === 'leagues') renderLeaguesTab();
+  else if (tab === 'lineup') renderLineupTab();
   else if (tab === 'tournament') renderTournamentTab();
   else if (tab === 'multiplayer') renderMultiplayerTab();
   else if (tab === 'market') renderMarketTab();
@@ -202,8 +257,9 @@ function renderLeaguesTab() {
     <div class="league-pills-bar">${leaguePills}</div>
     <div class="teams-grid">${teamCards}</div>
     <div class="hub-action-footer">
-      <div><strong>${activeLg.icon} ${activeLg.name}</strong> • ${hName} 🆚 ${aName}</div>
+      <div class="current-matchup"><strong>${activeLg.icon} ${activeLg.name}</strong> • ${hName} 🆚 ${aName}</div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn-collect" style="background:linear-gradient(135deg,#38bdf8,#0284c7);" onclick="renderHubTab('lineup')">📋 ESCALAÇÃO</button>
         <button class="btn-collect" onclick="startQuickMatch(false)">⚽ JOGAR PARTIDA</button>
         <button class="btn-collect" style="background:linear-gradient(135deg,#f59e0b,#d97706);" onclick="startLeagueTournamentDirect()">🏆 TORNEIO DESTA LIGA</button>
       </div>
@@ -249,14 +305,181 @@ window.selectMatchSide = function (teamId, side) {
 window.startQuickMatch = function (isKnockout = false) {
   const isTwoP = !!(window.NetworkManager && window.NetworkManager.role === 'host' && window.NetworkManager.peerInfo);
   window.closeAllHubModals();
+  const customLineup = window.getOrInitLineup(window.UIState.selectedHome);
   window.Game.match.loadTeams(window.UIState.selectedHome, window.UIState.selectedAway, {
     isTwoPlayer: isTwoP,
-    isKnockout
+    isKnockout,
+    customLineup
   });
   if (isTwoP && window.NetworkManager) {
     window.NetworkManager.sendMatchStart(window.UIState.selectedHome, window.UIState.selectedAway, isKnockout);
   }
 };
+
+// ====================================================
+// ABA ESCALAÇÃO PRÉ-JOGO (TITULARES, RESERVAS E FORMAÇÃO)
+// ====================================================
+window.getOrInitLineup = function (teamId) {
+  if (!window.UIState.customLineups[teamId]) {
+    const base = window.TEAMS_DATABASE[teamId] || window.TEAMS_DATABASE.flamengo;
+    window.UIState.customLineups[teamId] = {
+      formation: '2-2-2',
+      roster: base.roster.map(r => ({ ...r })),
+      subs: (base.subs || []).map(s => ({ ...s }))
+    };
+  }
+  return window.UIState.customLineups[teamId];
+};
+
+window.setLineupFormation = function (formKey) {
+  const teamId = window.UIState.selectedHome;
+  const lineup = window.getOrInitLineup(teamId);
+  const f = FORMATIONS_2027[formKey];
+  if (!f) return;
+  lineup.formation = formKey;
+  lineup.roster.forEach((pl, idx) => {
+    const slot = f.slots[idx];
+    if (slot) {
+      pl.role = slot.role;
+      pl.x = slot.x;
+      pl.z = slot.z;
+    }
+  });
+  window.UIState.lineupSelType = null;
+  window.UIState.lineupSelIdx = null;
+  renderLineupTab();
+};
+
+window.resetPreMatchLineup = function () {
+  delete window.UIState.customLineups[window.UIState.selectedHome];
+  window.UIState.lineupSelType = null;
+  window.UIState.lineupSelIdx = null;
+  renderLineupTab();
+};
+
+window.clickLineupSlot = function (type, idx) {
+  const teamId = window.UIState.selectedHome;
+  const lineup = window.getOrInitLineup(teamId);
+  const selT = window.UIState.lineupSelType;
+  const selI = window.UIState.lineupSelIdx;
+
+  if (selT === null) {
+    window.UIState.lineupSelType = type;
+    window.UIState.lineupSelIdx = idx;
+    renderLineupTab();
+    return;
+  }
+
+  if (selT === type && selI === idx) {
+    window.UIState.lineupSelType = null;
+    window.UIState.lineupSelIdx = null;
+    renderLineupTab();
+    return;
+  }
+
+  if (selT === 'starter' && type === 'starter') {
+    if (selI === 0 || idx === 0) {
+      alert('O goleiro permanece na meta (posição GK). Troque jogadores de linha entre si ou com os reservas!');
+    } else {
+      const a = lineup.roster[selI];
+      const b = lineup.roster[idx];
+      const posA = { role: a.role, x: a.x, z: a.z };
+      const posB = { role: b.role, x: b.x, z: b.z };
+      lineup.roster[selI] = { ...b, role: posA.role, x: posA.x, z: posA.z };
+      lineup.roster[idx] = { ...a, role: posB.role, x: posB.x, z: posB.z };
+    }
+  } else if (selT !== type) {
+    const sIdx = selT === 'starter' ? selI : idx;
+    const bIdx = selT === 'bench' ? selI : idx;
+    if (sIdx === 0) {
+      alert('Escolha um jogador de linha (DEF, MID ou ATT) para trocar com o reserva!');
+    } else {
+      const starter = lineup.roster[sIdx];
+      const sub = lineup.subs[bIdx];
+      lineup.roster[sIdx] = {
+        ...starter,
+        name: sub.name,
+        number: sub.number,
+        speed: sub.speed || 86,
+        shooting: sub.shooting || 84,
+        dance: sub.dance || starter.dance || 'samba'
+      };
+      lineup.subs[bIdx] = {
+        name: starter.name,
+        number: starter.number,
+        role: starter.role,
+        speed: starter.speed || 85,
+        shooting: starter.shooting || 82,
+        dance: starter.dance || 'samba'
+      };
+    }
+  }
+
+  window.UIState.lineupSelType = null;
+  window.UIState.lineupSelIdx = null;
+  renderLineupTab();
+};
+
+function renderLineupTab() {
+  const container = document.getElementById('hub-body-content');
+  const teamId = window.UIState.selectedHome;
+  const team = window.TEAMS_DATABASE[teamId] || window.TEAMS_DATABASE.flamengo;
+  const awayTeam = window.TEAMS_DATABASE[window.UIState.selectedAway] || window.TEAMS_DATABASE.realmadrid;
+  const lineup = window.getOrInitLineup(teamId);
+  const selT = window.UIState.lineupSelType;
+  const selI = window.UIState.lineupSelIdx;
+
+  const formPills = Object.keys(FORMATIONS_2027).map(k => {
+    const active = lineup.formation === k ? 'active' : '';
+    return `<button class="league-pill ${active}" onclick="setLineupFormation('${k}')">${FORMATIONS_2027[k].label}</button>`;
+  }).join('');
+
+  const startersHtml = lineup.roster.map((pl, idx) => {
+    const isSel = selT === 'starter' && selI === idx;
+    const starBadge = pl.isStar ? '⭐' : '';
+    return `<button class="sub-item ${isSel ? 'selected' : ''}" onclick="clickLineupSlot('starter', ${idx})">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span><strong>${pl.role}</strong> • #${pl.number} ${pl.name} ${starBadge}</span>
+        <span style="font-size:0.74rem; color:#94a3b8;">VEL ${pl.speed} | CHU ${pl.shooting}</span>
+      </div>
+    </button>`;
+  }).join('');
+
+  const benchHtml = lineup.subs.map((b, bIdx) => {
+    const isSel = selT === 'bench' && selI === bIdx;
+    return `<button class="sub-item ${isSel ? 'selected' : 'bench'}" onclick="clickLineupSlot('bench', ${bIdx})">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span>🔄 #${b.number} ${b.name} (${b.role})</span>
+        <span style="font-size:0.74rem; color:#fde68a;">VEL ${b.speed || 85} | CHU ${b.shooting || 82}</span>
+      </div>
+    </button>`;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="league-section-label">📋 ESCALAÇÃO DE ${team.flag} ${team.name.toUpperCase()} — TOQUE EM 2 JOGADORES PARA TROCAR POSIÇÃO OU COLOCAR RESERVA!</div>
+    <div class="league-pills-bar">${formPills}</div>
+    <div style="padding:12px 18px; overflow-y:auto; flex:1;">
+      <div class="subs-cols">
+        <div>
+          <strong style="color:#00ff88;">⚽ TITULARES EM CAMPO (7):</strong>
+          <div class="subs-list" style="max-height:none;">${startersHtml}</div>
+        </div>
+        <div>
+          <strong style="color:#facc15;">🪑 BANCO DE RESERVAS (${lineup.subs.length}):</strong>
+          <div class="subs-list" style="max-height:none;">${benchHtml}</div>
+          <p style="font-size:0.74rem; color:#94a3b8; margin-top:8px;">💡 Dica: Você também pode comprar craques na aba <strong>Perfil & Mercado</strong> para colocar no time!</p>
+        </div>
+      </div>
+    </div>
+    <div class="hub-action-footer">
+      <div class="current-matchup">${team.flag} ${team.shortName} (${lineup.formation}) 🆚 ${awayTeam.flag} ${awayTeam.shortName}</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="league-pill" onclick="resetPreMatchLineup()">↺ Restaurar Padrão</button>
+        <button class="btn-collect" onclick="startQuickMatch(false)">⚽ JOGAR COM ESTA ESCALAÇÃO</button>
+      </div>
+    </div>
+  `;
+}
 
 // ====================================================
 // ABA TORNEIOS (1P ou 2P NO MESMO TORNEIO + IA + MATA-MATA + PÓDIO)
@@ -594,6 +817,7 @@ window.swapMarketPlayer = function (id) {
   const teamKey = window.UIState.selectedHome;
   const res = window.Game.profiles.swapIntoTeamRoster('p1', id, teamKey, 6);
   if (res.ok) {
+    delete window.UIState.customLineups[teamKey];
     alert(`✅ ${res.added} escalado no lugar de ${res.replaced} no ${window.TEAMS_DATABASE[teamKey].name}!`);
   }
 };
@@ -645,6 +869,13 @@ window.openSubsModal = function () {
   const pauseModal = document.getElementById('pause-modal');
   if (pauseModal) pauseModal.style.display = 'none';
 
+  // Garante que haja um titular de linha válido selecionado por padrão
+  const curr = match.teamA[window.UIState.selectedSubOutIdx];
+  if (!curr || curr.isGoalkeeper || curr.isExpelled) {
+    const validIdx = match.teamA.findIndex(pl => !pl.isGoalkeeper && !pl.isExpelled);
+    window.UIState.selectedSubOutIdx = validIdx !== -1 ? validIdx : 1;
+  }
+
   const startersBox = document.getElementById('subs-starters-list');
   const benchBox = document.getElementById('subs-bench-list');
 
@@ -653,16 +884,17 @@ window.openSubsModal = function () {
     const sel = window.UIState.selectedSubOutIdx === idx ? 'selected' : '';
     const cardsTxt = pl.yellowCards > 0 ? '🟨' : '';
     return `<button class="sub-item ${sel}" onclick="window.UIState.selectedSubOutIdx=${idx}; openSubsModal();">
-      #${pl.number} ${pl.name} (${pl.role}) ${cardsTxt} • ⚡${Math.round(pl.stats.stamina)}%
+      ${sel ? '👉 ' : ''}#${pl.number} ${pl.name} (${pl.role}) ${cardsTxt} • ⚡${Math.round(pl.stats.stamina)}%
     </button>`;
   }).join('');
 
-  benchBox.innerHTML = match.benchA.map((b, bIdx) => {
+  benchBox.innerHTML = (match.benchA || []).map((b, bIdx) => {
     return `<button class="sub-item ${b.used ? 'disabled' : 'bench'}" ${b.used ? 'disabled' : ''} onclick="confirmSub(${bIdx})">
-      ${b.used ? '✓ Entrou' : `🔄 #${b.number} ${b.name} (${b.role}) • VEL ${b.speed}`}
+      ${b.used ? `✓ #${b.number} ${b.name} (Entrou)` : `🔄 #${b.number} ${b.name} (${b.role}) • VEL ${b.speed || 85} • CHU ${b.shooting || 82} — ENTRAR`}
     </button>`;
   }).join('');
 
+  if (typeof match.updateSubsBadge === 'function') match.updateSubsBadge();
   document.getElementById('subs-modal').style.display = 'flex';
 };
 

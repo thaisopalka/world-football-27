@@ -67,8 +67,8 @@
       🏆 LIGAS / 2P
     </button>
 
-    <button class="hud-btn subs-btn" title="Substituições durante a partida" onclick="openSubsModal()">
-      🔄 SUBS
+    <button class="hud-btn subs-btn" title="Ver Reservas e Substituições durante a partida" onclick="openSubsModal()">
+      🔄 RESERVAS (<span id="hud-subs-count">3</span>)
     </button>
 
     <button class="hud-btn" title="Trocar Câmera" onclick="window.Game && window.Game.cycleCameraMode()">📷</button>
@@ -195,6 +195,10 @@
         </button>
       </div>
 
+      <button type="button" class="btn-quick-kickoff" style="background:linear-gradient(135deg,#38bdf8,#0284c7); color:#fff; box-shadow:0 6px 20px rgba(56,189,248,0.35);" onclick="openFromHome('lineup')">
+        📋 MEXER NA ESCALAÇÃO ANTES DO JOGO
+      </button>
+
       <button type="button" class="btn-quick-kickoff" onclick="startQuickMatch(false)">
         ⚡ JOGO RÁPIDO AGORA (FLAMENGO x REAL MADRID)
       </button>
@@ -210,6 +214,7 @@
       </div>
       <div class="hub-tabs-bar">
         <button class="hub-tab-btn active" id="hub-tab-btn-leagues" onclick="renderHubTab('leagues')">🌍 Ligas & Calendário 26/27</button>
+        <button class="hub-tab-btn" id="hub-tab-btn-lineup" onclick="renderHubTab('lineup')">📋 Escalação</button>
         <button class="hub-tab-btn" id="hub-tab-btn-tournament" onclick="renderHubTab('tournament')">🏆 Torneios Mata-Mata</button>
         <button class="hub-tab-btn" id="hub-tab-btn-multiplayer" onclick="renderHubTab('multiplayer')">📱 2 Celulares (Wi-Fi)</button>
         <button class="hub-tab-btn" id="hub-tab-btn-market" onclick="renderHubTab('market')">🃏 Perfil & Mercado</button>
@@ -303,6 +308,11 @@
       <div id="opened-player-card"></div>
       <button class="btn-collect" onclick="window.PackManager.closeModal()">ADICIONAR AO MEU CLUBE 🏆</button>
     </div>
+  </div>
+
+  <!-- Dica discreta de teclado no PC (oculta no celular) -->
+  <div id="desktop-controls-hint">
+    🎮 <strong>Setas / WASD</strong>: Mover &nbsp;•&nbsp; <strong>Espaço</strong>: Chute / Dividida &nbsp;•&nbsp; <strong>J</strong>: Passe &nbsp;•&nbsp; <strong>L</strong>: Lançar &nbsp;•&nbsp; <strong>K</strong>: Drible / Carrinho &nbsp;•&nbsp; <strong>Q</strong>: Trocar Jogador &nbsp;•&nbsp; <strong>Shift</strong>: Correr
   </div>
 
   <!-- MODAL DE AJUDA -->

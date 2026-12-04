@@ -58,7 +58,21 @@
 
       // Se o jogador estiver com a bola
       if (ball.currentOwner === player) {
+        if (isUserTeam) {
+          // Nunca deixa a IA jogar sozinha pelo usuário: transfere imediatamente o controle humano!
+          if (this.match && typeof this.match.selectControlledPlayer === 'function') {
+            this.match.selectControlledPlayer(player);
+          }
+          player.velocity.multiplyScalar(0.8);
+          return;
+        }
         this.handleBallCarrier(player, dt, myTeam, opponentTeam, ball, opponentGoalX, attackDir);
+        return;
+      }
+
+      // Durante a saída de bola, adversários aguardam no próprio campo para o usuário sair jogando
+      if (!isUserTeam && this.match && this.match.kickoffGraceTimer > 0) {
+        this.moveTowards(player, Math.max(6, player.homePos.x), player.homePos.z, 4.0);
         return;
       }
 
@@ -104,9 +118,11 @@
         }
       }
 
-      // Se for o companheiro do usuário e PRESSÃO estiver ativo, ajuda a pressionar
-      const shouldPress = (player === closestToBall && distToBall < 28) ||
-                          (isUserTeam && this.pressAssistActive && player === closestToBall);
+      // Se for o time do usuário, companheiros só pressionam/desarmam quando você aperta PRESSÃO;
+      // caso contrário mantêm a marcação para você comandar as divididas e jogadas!
+      const shouldPress = isUserTeam
+        ? (this.pressAssistActive && player === closestToBall)
+        : (player === closestToBall && distToBall < 28);
 
       if (shouldPress) {
         const chaseSpeed = (isUserTeam && this.pressAssistActive) ? 8.4 : 7.3;
@@ -219,6 +235,9 @@
           gk.performPass();
           if (targetMate) {
             ball.pass(targetMate.position, 1.1, bestDist > 20, gk);
+            if (gk.teamId === 0 && this.match && typeof this.match.selectControlledPlayer === 'function') {
+              this.match.selectControlledPlayer(targetMate);
+            }
           } else {
             ball.kick(new THREE_REF.Vector3(facing, 0, 0), 0.75, 0.35, 0, false, gk);
           }

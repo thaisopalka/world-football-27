@@ -46,11 +46,13 @@
         waitingNext: false
       };
 
-      // Abordagem automática da Dividida
+      // Abordagem automática da Dividida e trava de saída de bola
       this.pendingTackleApproach = null;
+      this.kickoffGraceTimer = 0;
 
       this.homeTeamKey = 'flamengo';
       this.awayTeamKey = 'realmadrid';
+      this.customLineupA = null;
 
       this.teamA = [];
       this.teamB = [];
@@ -73,6 +75,11 @@
       this.isTwoPlayer = !!options.isTwoPlayer;
       this.isKnockout = !!options.isKnockout;
       this.activeTournamentMatchId = options.tournamentMatchId || null;
+
+      const uiLineup = (typeof window !== 'undefined' && window.UIState && window.UIState.customLineups)
+        ? window.UIState.customLineups[homeKey]
+        : null;
+      this.customLineupA = options.customLineup || uiLineup || null;
 
       this.teamA.forEach(p => p.destroy());
       this.teamB.forEach(p => p.destroy());
@@ -122,11 +129,19 @@
     }
 
     initTeams() {
-      const homeData = this.teamsDb[this.homeTeamKey] || this.teamsDb.flamengo;
+      const baseHomeData = this.teamsDb[this.homeTeamKey] || this.teamsDb.flamengo;
+      const homeData = this.customLineupA
+        ? {
+            ...baseHomeData,
+            roster: this.customLineupA.roster.map(r => ({ ...r })),
+            subs: this.customLineupA.subs.map(s => ({ ...s }))
+          }
+        : baseHomeData;
       const awayData = this.teamsDb[this.awayTeamKey] || this.teamsDb.realmadrid;
 
       this.benchA = (homeData.subs || []).map(s => ({ ...s, used: false }));
       this.benchB = (awayData.subs || []).map(s => ({ ...s, used: false }));
+      this.updateSubsBadge();
 
       if (typeof document !== 'undefined') {
         const nameA = document.getElementById('team-name-a');
@@ -257,6 +272,7 @@
       if (teamId === 0) this.subsUsedA++;
       else this.subsUsedB++;
 
+      this.updateSubsBadge();
       if (outPlayer === this.controlledPlayer) this.selectControlledPlayer(outPlayer);
       this.showEventBanner(`🔄 SUBSTITUIÇÃO: Sai ${oldName} ➔ Entra ${sub.name}!`, 2.6);
       if (typeof window !== 'undefined' && window.AudioManager) {
@@ -680,6 +696,15 @@
       }
     }
 
+    updateSubsBadge() {
+      if (typeof document === 'undefined') return;
+      const badge = document.getElementById('hud-subs-count');
+      if (badge) {
+        const remaining = (this.benchA || []).filter(b => !b.used).length;
+        badge.textContent = remaining;
+      }
+    }
+
     initRadar() {
       if (typeof document === 'undefined') return;
       this.radarCanvas = document.getElementById('radar-canvas');
@@ -700,6 +725,16 @@
       }
 
       if (!this.isPlaying || this.isPaused || this.isMatchOver || this.penaltyMode) return;
+
+      if (this.kickoffGraceTimer > 0) {
+        this.kickoffGraceTimer = Math.max(0, this.kickoffGraceTimer - dt);
+      }
+
+      // Garante que o Player 1 sempre controle quem está com a bola no seu time (exceto goleiro)
+      if (this.ball.currentOwner && this.ball.currentOwner.teamId === 0 && !this.ball.currentOwner.isGoalkeeper &&
+          !this.ball.currentOwner.isExpelled && this.controlledPlayer !== this.ball.currentOwner) {
+        this.selectControlledPlayer(this.ball.currentOwner);
+      }
 
       if (this.eventBannerTimer > 0) {
         this.eventBannerTimer -= dt;
@@ -1004,13 +1039,16 @@
       resetArr(this.teamA);
       resetArr(this.teamB);
 
-      const kickoffPlayer = this.teamA.find(p => !p.isGoalkeeper && !p.isExpelled) || this.teamA[0];
+      const kickoffPlayer = this.teamA.find(p => p.isStar && !p.isGoalkeeper && !p.isExpelled)
+        || this.teamA.slice().reverse().find(p => !p.isGoalkeeper && !p.isExpelled)
+        || this.teamA[0];
       this.selectControlledPlayer(kickoffPlayer);
       if (kickoffPlayer) {
         kickoffPlayer.position.set(-0.8, 0, 0);
         this.ball.position.set(0, this.ball.radius, 0);
         this.ball.setOwner(kickoffPlayer);
       }
+      this.kickoffGraceTimer = 1.6;
 
       if (typeof window !== 'undefined' && window.AudioManager) {
         window.AudioManager.playWhistle('short');

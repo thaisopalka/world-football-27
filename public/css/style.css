@@ -325,9 +325,14 @@ body, html {
    =============================== */
 #radar-container {
   position: absolute;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 86px;
+  right: 16px;
+  bottom: auto;
+  left: auto;
+  transform: scale(0.82);
+  transform-origin: top right;
+  opacity: 0.85;
+  pointer-events: none;
   z-index: 10;
   border-radius: 10px;
   overflow: hidden;
@@ -1419,27 +1424,53 @@ body, html {
   box-shadow: 0 8px 25px rgba(0, 255, 136, 0.35);
 }
 
+#desktop-controls-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  background: rgba(8, 14, 26, 0.78);
+  color: #e2e8f0;
+  font-size: 0.72rem;
+  padding: 5px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  #desktop-controls-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
   .start-card {
-    padding: 14px;
-    gap: 9px;
+    padding: 12px;
+    gap: 7px;
     border-radius: 18px;
   }
   .start-title {
-    font-size: 2.3rem;
+    font-size: 2.05rem;
   }
   .start-subtitle {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
   }
   .start-menu-grid {
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: 6px;
   }
   .start-menu-btn {
-    padding: 10px 12px;
+    padding: 8px 11px;
   }
   .smb-icon {
-    font-size: 1.25rem;
+    font-size: 1.1rem;
+  }
+  .btn-quick-kickoff {
+    padding: 10px 12px;
+    font-size: 0.82rem;
   }
   .hub-content {
     width: 98%;
@@ -1551,12 +1582,13 @@ body, html {
     border-radius: 10px;
   }
   #radar-container {
-    top: 90px;
+    top: 88px;
+    right: 8px;
     bottom: auto;
-    left: 50%;
-    transform: translateX(-50%) scale(0.56);
-    transform-origin: top center;
-    opacity: 0.88;
+    left: auto;
+    transform: scale(0.54);
+    transform-origin: top right;
+    opacity: 0.85;
     pointer-events: none;
   }
   #player-card-hud {
