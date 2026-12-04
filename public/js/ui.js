@@ -103,6 +103,14 @@ window.refreshProfileUI = function () {
 };
 
 window.openHubModal = function (tab = 'leagues') {
+  if (window.Game && window.Game.match) {
+    window.Game.match.isPaused = true;
+  }
+  const refPop = document.getElementById('referee-card-popup');
+  const evtBan = document.getElementById('match-event-banner');
+  if (refPop) refPop.classList.remove('show');
+  if (evtBan) evtBan.classList.remove('show');
+
   document.getElementById('hub-modal').style.display = 'flex';
   renderHubTab(tab);
 };
@@ -111,6 +119,10 @@ window.closeAllHubModals = function () {
   document.getElementById('hub-modal').style.display = 'none';
   document.getElementById('subs-modal').style.display = 'none';
   document.getElementById('help-modal').style.display = 'none';
+  document.getElementById('pause-modal').style.display = 'none';
+  if (window.Game && window.Game.match && !window.Game.match.penaltyMode && !window.Game.match.isMatchOver) {
+    window.Game.match.isPaused = false;
+  }
 };
 
 window.renderHubTab = function (tab) {
@@ -130,13 +142,14 @@ window.renderHubTab = function (tab) {
 function renderLeaguesTab() {
   const container = document.getElementById('hub-body-content');
   const leagues = window.LEAGUES_DATABASE;
+  const activeLg = leagues[window.UIState.activeLeague] || leagues.champions;
   const teams = window.getTeamsByLeague(window.UIState.activeLeague);
 
   let leaguePills = '';
   for (const lid in leagues) {
     const lg = leagues[lid];
     const active = window.UIState.activeLeague === lid ? 'active' : '';
-    leaguePills += `<button class="league-pill ${active}" onclick="window.UIState.activeLeague='${lid}'; renderHubTab('leagues')">${lg.icon} ${lg.short}</button>`;
+    leaguePills += `<button class="league-pill ${active}" onclick="selectLeagueInHub('${lid}')">${lg.icon} ${lg.name}</button>`;
   }
 
   let teamCards = '';
@@ -165,17 +178,38 @@ function renderLeaguesTab() {
   const aName = window.TEAMS_DATABASE[window.UIState.selectedAway]?.name || '';
 
   container.innerHTML = `
+    <div class="league-section-label">1. ESCOLHA O CAMPEONATO (TEMPORADA 2026/2027):</div>
     <div class="league-pills-bar">${leaguePills}</div>
     <div class="teams-grid">${teamCards}</div>
     <div class="hub-action-footer">
-      <div>CONFRONTO: <strong>${hName}</strong> 🆚 <strong>${aName}</strong></div>
-      <div style="display:flex; gap:10px;">
-        <button class="btn-collect" onclick="startQuickMatch(false)">⚽ JOGAR (1P vs IA)</button>
-        <button class="btn-collect" style="background:linear-gradient(135deg,#f59e0b,#d97706);" onclick="startQuickMatch(true)">🏆 MATA-MATA (PÊNALTIS)</button>
+      <div><strong>${activeLg.icon} ${activeLg.name}</strong> • ${hName} 🆚 ${aName}</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn-collect" onclick="startQuickMatch(false)">⚽ JOGAR PARTIDA</button>
+        <button class="btn-collect" style="background:linear-gradient(135deg,#f59e0b,#d97706);" onclick="startLeagueTournamentDirect()">🏆 TORNEIO DESTA LIGA</button>
       </div>
     </div>
   `;
 }
+
+window.selectLeagueInHub = function (leagueId) {
+  window.UIState.activeLeague = leagueId;
+  window.UIState.tournamentLeague = leagueId;
+  const leagueTeams = window.getTeamsByLeague(leagueId);
+  if (leagueTeams.length >= 2) {
+    window.UIState.selectedHome = leagueTeams[0].id;
+    window.UIState.selectedAway = leagueTeams[1].id;
+    window.UIState.tournamentP1Team = leagueTeams[0].id;
+    window.UIState.tournamentP2Team = leagueTeams[1].id;
+  }
+  renderHubTab('leagues');
+};
+
+window.startLeagueTournamentDirect = function () {
+  window.UIState.tournamentLeague = window.UIState.activeLeague;
+  window.UIState.tournamentP1Team = window.UIState.selectedHome;
+  window.createAndShowTournament();
+  renderHubTab('tournament');
+};
 
 window.selectMatchSide = function (teamId, side) {
   if (side === 'home') {

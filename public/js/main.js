@@ -32,8 +32,8 @@ class GameApp {
     this.scene.fog = new THREE.FogExp2(0x0c1a3e, 0.0035);
 
     const aspect = window.innerWidth / window.innerHeight;
-    this.camera = new THREE.PerspectiveCamera(42, aspect, 0.5, 320);
-    this.camera.position.set(0, 23.5, -40);
+    this.camera = new THREE.PerspectiveCamera(44, aspect, 0.5, 320);
+    this.camera.position.set(0, 18.5, -32);
     this.camera.lookAt(0, 0, 0);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -42,6 +42,8 @@ class GameApp {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputEncoding = THREE.sRGBEncoding;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     this.container.appendChild(this.renderer.domElement);
 
     this.profiles = new ProfileManager(window.TEAMS_DATABASE, window.MARKET_PLAYERS);
@@ -454,10 +456,10 @@ class GameApp {
     const targetZoom = this.isPowerShotWindup ? 6.5 : 0.0;
     this.powerShotCamZoom += (targetZoom - this.powerShotCamZoom) * (dt * 8.0);
 
-    let baseZ = -41.0;
-    let baseY = 24.0;
-    if (this.cameraMode === 1) { baseZ = -34.0; baseY = 18.5; }
-    else if (this.cameraMode === 2) { baseZ = -26.0; baseY = 13.5; }
+    let baseZ = -32.0;
+    let baseY = 18.5;
+    if (this.cameraMode === 1) { baseZ = -27.5; baseY = 15.0; }
+    else if (this.cameraMode === 2) { baseZ = -21.5; baseY = 11.2; }
 
     const camX = this.cameraTarget.x * 0.90;
     const camZ = (baseZ + this.powerShotCamZoom) + Math.abs(ballPos.z) * 0.16;

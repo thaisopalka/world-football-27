@@ -63,8 +63,8 @@
       🃏 <span id="hud-cards-count">15</span>
     </div>
 
-    <button class="hud-btn teams-btn" title="Ligas, Torneios, 2 Players Wi-Fi e Mercado" onclick="openHubModal('leagues')">
-      🏆 MENU / 2P
+    <button class="hud-btn teams-btn" title="Escolher Campeonatos, Times, Torneios e 2 Players Wi-Fi" onclick="openHubModal('leagues')">
+      🏆 LIGAS / 2P
     </button>
 
     <button class="hud-btn subs-btn" title="Substituições durante a partida" onclick="openSubsModal()">
@@ -294,6 +294,9 @@
     }
     function toggleHelpModal(show) {
       document.getElementById('help-modal').style.display = show ? 'flex' : 'none';
+      if (window.Game && window.Game.match && !window.Game.match.penaltyMode && !window.Game.match.isMatchOver) {
+        window.Game.match.isPaused = !!show;
+      }
     }
   </script>
 

@@ -40,11 +40,11 @@ class Stadium {
     const tileW = canvas.width / numTilesX;
     const tileH = canvas.height / numTilesY;
 
-    // Cores vibrantes e luminosas para máxima visibilidade no celular e PC
+    // Cores esmeralda profundas e ricas para alto contraste com bola branca e uniformes brancos
     for (let x = 0; x < numTilesX; x++) {
       for (let y = 0; y < numTilesY; y++) {
         const isDark = (x + y) % 2 === 0;
-        ctx.fillStyle = isDark ? '#15803d' : '#22c55e';
+        ctx.fillStyle = isDark ? '#14532d' : '#166534';
         ctx.fillRect(x * tileW, y * tileH, tileW, tileH);
       }
     }
@@ -335,7 +335,7 @@ class Stadium {
       flare.lookAt(0, 0, 0);
       this.scene.add(flare);
 
-      const spot = new THREE.SpotLight(0xfffbeb, 2.25, 190, Math.PI / 3.2, 0.4, 1);
+      const spot = new THREE.SpotLight(0xfffbeb, 1.05, 190, Math.PI / 3.2, 0.45, 1);
       spot.position.set(x, 31, z);
       spot.target.position.set(0, 0, 0);
       spot.castShadow = true;
@@ -347,9 +347,13 @@ class Stadium {
       this.scene.add(spot, spot.target);
     });
 
-    // Iluminação ambiente alegre e bem iluminada
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x166534, 0.95);
+    // Iluminação equilibrada: gramado nítido e uniformes vibrantes sem estourar o branco
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x052e16, 0.58);
     this.scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.42);
+    dirLight.position.set(18, 42, -25);
+    this.scene.add(dirLight);
   }
 
   createConfettiSystem() {
